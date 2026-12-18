@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stundenheft Datenbank-Skript</title>
+<meta name="claude:search" content="Einrichtungsseite für die Stundenheft-App: ein SQL-Skript für Supabase mit Kopieren-Knopf und drei kurzen Schritten. Man kopiert das Skript und führt es im SQL Editor aus. Auch bekannt als Datenbank-Setup oder Migration.">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#141210,#f1ede7);--panel:light-dark(#fff,#24211e);--line:light-dark(#d6d1c9,#3a3530);--mute:light-dark(#6b655d,#a8a097)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif}
+header{background:#141210;color:#f1ede7;padding:28px max(16px,5vw)}
+h1{font-size:40px;line-height:1.05;margin:0;font-weight:800}
+header p{color:#bdb5aa;margin:8px 0 0}
+main{max-width:900px;margin:0 auto;padding:24px 16px 60px}
+ol{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 16px 16px 40px;margin:0 0 18px}
+li{margin:6px 0}
+button{font:inherit;font-weight:800;font-size:18px;background:#c8371e;color:#fff;border:0;border-radius:12px;min-height:56px;padding:0 28px;cursor:pointer;width:100%;max-width:360px}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+#ok{margin-left:12px;font-weight:700}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;overflow:auto;max-height:60vh;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;margin-top:14px}
+textarea{position:absolute;left:-9999px}
+</style></head><body>
+<header><h1>Datenbank einrichten</h1><p>Für die Stundenheft-App · einmalig</p></header>
+<main>
+<ol>
+<li>Auf den roten Knopf klicken, damit wird das ganze Skript kopiert.</li>
+<li>In Supabase links auf <b>SQL Editor</b> (Symbol mit <b>&gt;_</b>) → <b>New query</b> bzw. „+“.</li>
+<li>Ins leere Feld klicken, <b>Strg+V</b> drücken, dann unten rechts <b>Run</b> (oder Strg+Enter). Es muss <b>„Success“</b> erscheinen.</li>
+</ol>
+<button id="copy">Skript kopieren</button><span id="ok" role="status"></span>
+<pre id="sql">-- =====================================================================
+-- Stundenheft – Datenbank einrichten
+-- In Supabase: links &quot;SQL Editor&quot; -&gt; &quot;New query&quot; -&gt; alles einfügen -&gt; &quot;Run&quot;.
+-- Kann gefahrlos mehrmals ausgeführt werden.
+-- =====================================================================
+
+-- ---------- Tabellen ----------
+create table if not exists public.profiles (
+  id          uuid primary key references auth.users on delete cascade,
+  email       text,
+  name        text not null default &#x27;&#x27;,
+  role        text not null default &#x27;mitarbeiter&#x27; check (role in (&#x27;mitarbeiter&#x27;,&#x27;chef&#x27;)),
+  settings    jsonb not null default &#x27;{}&#x27;::jsonb,
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists public.entries (
+  id          text primary key,
+  user_id     uuid not null default auth.uid() references auth.users on delete cascade,
+  date        date not null,
+  data        jsonb not null,
+  updated_at  timestamptz not null default now()
+);
+create index if not exists entries_user_date on public.entries (user_id, date);
+
+create table if not exists public.days (
+  user_id     uuid not null default auth.uid() references auth.users on delete cascade,
+  date        date not null,
+  data        jsonb not null,
+  updated_at  timestamptz not null default now(),
+  primary key (user_id, date)
+);
+
+create table if not exists public.reports (
+  user_id     uuid not null default auth.uid() references auth.users on delete cascade,
+  date        date not null,
+  data        jsonb not null,
+  updated_at  timestamptz not null default now(),
+  primary key (user_id, date)
+);
+create index if not exists reports_date on public.reports (date);
+
+-- ---------- Hilfsfunktionen ----------
+create or replace function public.is_chef()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and role = &#x27;chef&#x27;);
+$$;
+
+-- &quot;Heute&quot; in deutscher Zeit; ändern geht nur bis 7 Tage rückwirkend
+create or replace function public.edit_from()
+returns date language sql stable as $$
+  select ((now() at time zone &#x27;Europe/Berlin&#x27;)::date - 7);
+$$;
+
+-- Neues Konto -&gt; Profil anlegen. Wer sich als ERSTES registriert, wird Chef.
+create or replace function public.handle_new_user()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, email, name, role)
+  values (
+    new.id,
+    new.email,
+    coalesce(new.raw_user_meta_data-&gt;&gt;&#x27;name&#x27;, &#x27;&#x27;),
+    case when exists (select 1 from public.profiles where role = &#x27;chef&#x27;) then &#x27;mitarbeiter&#x27; else &#x27;chef&#x27; end
+  )
+  on conflict (id) do nothing;
+  return new;
+end $$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- Rolle darf nur ein Chef ändern, und der letzte Chef kann nicht entfernt werden
+create or replace function public.protect_role()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.role is distinct from old.role then
+    if not public.is_chef() then
+      raise exception &#x27;Nur der Chef darf Rollen ändern&#x27;;
+    end if;
+    if old.role = &#x27;chef&#x27; and new.role &lt;&gt; &#x27;chef&#x27;
+       and (select count(*) from public.profiles where role = &#x27;chef&#x27;) &lt;= 1 then
+      raise exception &#x27;Es muss mindestens einen Chef geben&#x27;;
+    end if;
+  end if;
+  new.id := old.id;
+  new.email := old.email;
+  return new;
+end $$;
+
+drop trigger if exists profiles_protect_role on public.profiles;
+create trigger profiles_protect_role
+  before update on public.profiles
+  for each row execute function public.protect_role();
+
+-- updated_at automatisch setzen
+create or replace function public.touch_updated_at()
+returns trigger language plpgsql as $$
+begin new.updated_at := now(); return new; end $$;
+
+drop trigger if exists entries_touch on public.entries;
+create trigger entries_touch before update on public.entries for each row execute function public.touch_updated_at();
+drop trigger if exists days_touch on public.days;
+create trigger days_touch before update on public.days for each row execute function public.touch_updated_at();
+drop trigger if exists reports_touch on public.reports;
+create trigger reports_touch before update on public.reports for each row execute function public.touch_updated_at();
+
+-- ---------- Zugriffsregeln (Row Level Security) ----------
+alter table public.profiles enable row level security;
+alter table public.entries  enable row level security;
+alter table public.days     enable row level security;
+alter table public.reports  enable row level security;
+
+-- Profile: jeder sieht/ändert sein eigenes, der Chef alle
+drop policy if exists profiles_select on public.profiles;
+create policy profiles_select on public.profiles for select to authenticated
+  using (id = auth.uid() or public.is_chef());
+drop policy if exists profiles_update on public.profiles;
+create policy profiles_update on public.profiles for update to authenticated
+  using (id = auth.uid() or public.is_chef())
+  with check (id = auth.uid() or public.is_chef());
+
+-- Einträge und Tage: nur die eigenen, ändern nur bis 7 Tage zurück
+drop policy if exists entries_select on public.entries;
+create policy entries_select on public.entries for select to authenticated
+  using (user_id = auth.uid());
+drop policy if exists entries_insert on public.entries;
+create policy entries_insert on public.entries for insert to authenticated
+  with check (user_id = auth.uid() and date &gt;= public.edit_from());
+drop policy if exists entries_update on public.entries;
+create policy entries_update on public.entries for update to authenticated
+  using (user_id = auth.uid() and date &gt;= public.edit_from())
+  with check (user_id = auth.uid() and date &gt;= public.edit_from());
+drop policy if exists entries_delete on public.entries;
+create policy entries_delete on public.entries for delete to authenticated
+  using (user_id = auth.uid() and date &gt;= public.edit_from());
+
+drop policy if exists days_select on public.days;
+create policy days_select on public.days for select to authenticated
+  using (user_id = auth.uid());
+drop policy if exists days_insert on public.days;
+create policy days_insert on public.days for insert to authenticated
+  with check (user_id = auth.uid() and date &gt;= public.edit_from());
+drop policy if exists days_update on public.days;
+create policy days_update on public.days for update to authenticated
+  using (user_id = auth.uid() and date &gt;= public.edit_from())
+  with check (user_id = auth.uid() and date &gt;= public.edit_from());
+
+-- Berichte: Mitarbeiter senden ihre eigenen (bis 7 Tage zurück), der Chef sieht alle und hakt ab
+drop policy if exists reports_select on public.reports;
+create policy reports_select on public.reports for select to authenticated
+  using (user_id = auth.uid() or public.is_chef());
+drop policy if exists reports_insert on public.reports;
+create policy reports_insert on public.reports for insert to authenticated
+  with check (user_id = auth.uid() and date &gt;= public.edit_from());
+drop policy if exists reports_update on public.reports;
+create policy reports_update on public.reports for update to authenticated
+  using ((user_id = auth.uid() and date &gt;= public.edit_from()) or public.is_chef())
+  with check ((user_id = auth.uid() and date &gt;= public.edit_from()) or public.is_chef());
+
+grant select, insert, update, delete on public.entries, public.days, public.reports to authenticated;
+grant select, update on public.profiles to authenticated;
+grant execute on function public.is_chef(), public.edit_from() to authenticated;
+
+-- Live-Aktualisierung der Chef-Ansicht
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = &#x27;supabase_realtime&#x27;)
+     and not exists (select 1 from pg_publication_tables where pubname = &#x27;supabase_realtime&#x27; and tablename = &#x27;reports&#x27;) then
+    alter publication supabase_realtime add table public.reports;
+  end if;
+end $$;
+
+-- Chef kann einem Mitarbeiter ein neues Passwort setzen (falls vergessen)
+create extension if not exists pgcrypto with schema extensions;
+create or replace function public.chef_set_password(target uuid, new_password text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.is_chef() then raise exception &#x27;Nur der Chef darf Passwörter setzen&#x27;; end if;
+  if length(coalesce(new_password,&#x27;&#x27;)) &lt; 6 then raise exception &#x27;Passwort muss mindestens 6 Zeichen haben&#x27;; end if;
+  update auth.users set encrypted_password = extensions.crypt(new_password, extensions.gen_salt(&#x27;bf&#x27;)) where id = target;
+end $$;
+revoke all on function public.chef_set_password(uuid, text) from public, anon;
+grant execute on function public.chef_set_password(uuid, text) to authenticated;
+</pre>
+</main>
+<script>
+{
+const b=document.getElementById('copy'),ok=document.getElementById('ok'),t=document.getElementById('sql').textContent;
+b.addEventListener('click',async()=>{
+ try{await navigator.clipboard.writeText(t);ok.textContent='Kopiert ✓'}
+ catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();
+  try{document.execCommand('copy');ok.textContent='Kopiert ✓'}catch(_){ok.textContent='Bitte den Text unten markieren und kopieren'}ta.remove()}
+});
+}
+</script>
+</body></html>

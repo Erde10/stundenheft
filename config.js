@@ -1,6 +1,5 @@
-// Hier die Daten aus Supabase eintragen:
-// Supabase -> Project Settings -> API (bzw. "Data API" / "API Keys")
+// Supabase-Verbindung (öffentliche Werte – die Daten schützen die Zugriffsregeln in der Datenbank)
 window.STUNDENHEFT_CONFIG = {
-  url: '',   // z. B. 'https://abcdefgh.supabase.co'
-  key: ''    // der "anon public" bzw. "publishable" Schlüssel
+  url: 'https://gkbyzvezwnmzslhokvhh.supabase.co',
+  key: 'sb_publishable_uZFfUQUEUey8oYj1bpheaw__l1uF3rK'
 };
