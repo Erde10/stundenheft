@@ -360,8 +360,8 @@ button:disabled,select:disabled,input:disabled{opacity:.45;cursor:not-allowed}
   <h2>Abrechnung in Viertelstunden</h2>
   <p class="note">Gestartete und Von–bis-Zeiten zählen nur in vollen 15 Minuten: 14 Minuten zählen 0, 29 Minuten zählen 15. Trägst du die Stunden selbst ein (z. B. 0,25), zählt genau das.</p>
   <h2>QR-Code der Auftragskarte</h2>
-  <p class="note">Die App liest diese Formate und füllt Kundenname, Kundennummer und Position automatisch aus. Was sie nicht zuordnen kann, kannst du nach dem Scan korrigieren.</p>
-  <p class="note"><code>KdNr=10452;Kunde=Bauer GmbH;Pos=3</code><br><code>10452;Bauer GmbH;3</code><br><code>{"kundennr":"10452","kunde":"Bauer GmbH","position":"3"}</code></p>
+  <p class="note">Die App liest diese Formate und füllt Kundenname, Auftragsnummer und Position automatisch aus. Was sie nicht zuordnen kann, kannst du nach dem Scan korrigieren.</p>
+  <p class="note"><code>AuftrNr=24-1187;Kunde=Bauer GmbH;Pos=3</code><br><code>24-1187;Bauer GmbH;3</code><br><code>{"auftragsnr":"24-1187","kunde":"Bauer GmbH","position":"3"}</code></p>
   <h2>Konto</h2>
   <p class="note" style="margin-top:0">Angemeldet als <b id="sMail"></b></p>
   <p class="note" id="syncState"></p>
@@ -396,7 +396,7 @@ button:disabled,select:disabled,input:disabled{opacity:.45;cursor:not-allowed}
   </div>
   <div class="f"><label for="eKunde">Kundenname</label><input id="eKunde" autocomplete="off"></div>
   <div class="two">
-   <div class="f"><label for="eKdnr">Kundennummer</label><input id="eKdnr" inputmode="numeric" autocomplete="off"></div>
+   <div class="f"><label for="eKdnr">Auftragsnummer</label><input id="eKdnr" autocomplete="off"></div>
    <div class="f"><label for="ePos">Position</label><input id="ePos" autocomplete="off"></div>
   </div>
   </div>
@@ -640,7 +640,7 @@ function render(){
  if(r){
   const st=toMin(r.start),now=toMin(hm(new Date()));let dur=now-st;if(r.date!==today()||dur<0)dur=0;
   $('running').innerHTML=`<div class="run"><div class="t">Läuft seit ${esc(r.start)} Uhr · ${esc(r.art)}${r.date!==today()?' · vom '+esc(r.date):''}</div>
-  <div class="n">${esc(r.kunde||'Ohne Namen')}</div><div class="t">Kd.-Nr. ${esc(r.kdnr||'–')} · Pos. ${esc(r.pos||'–')}</div>
+  <div class="n">${esc(r.kunde||'Ohne Namen')}</div><div class="t">Auftr.-Nr. ${esc(r.kdnr||'–')} · Pos. ${esc(r.pos||'–')}</div>
   ${taskStr(r)?`<div class="t">${esc(taskStr(r))}</div>`:''}
   <div class="clock">${fmtHM(dur)} h</div><div class="t">zählt bisher: ${fmtH(Math.floor(dur/15)*15)} Std. (volle Viertelstunden)</div>
   <div class="row"><button id="rStop">Jetzt beenden</button><button class="ghost" id="rEdit">Bearbeiten</button></div></div>`;
@@ -652,7 +652,7 @@ function render(){
   const live=e.start&&!e.end&&e.hours==null;
   const time=e.start?`${esc(e.start)} – ${live?'läuft':esc(e.end||'')}`:'nur Stunden';
   return `<button class="card" data-id="${esc(e.id)}"><div><div class="k">${esc(e.kunde||'Ohne Namen')}</div>
-   <div class="m"><span class="tag ${esc(e.art)}">${esc(e.art)}</span>${live?'<span class="tag live">läuft</span>':''}Kd. ${esc(e.kdnr||'–')} · Pos. ${esc(e.pos||'–')}</div>
+   <div class="m"><span class="tag ${esc(e.art)}">${esc(e.art)}</span>${live?'<span class="tag live">läuft</span>':''}Auftr. ${esc(e.kdnr||'–')} · Pos. ${esc(e.pos||'–')}</div>
    ${taskStr(e)?`<div class="tasks">${esc(taskStr(e))}</div>`:''}</div>
    <div><div class="h">${fmtH(min)}</div><div class="tm">${time}</div></div></button>`}).join('')
   :`<div class="empty">Noch nichts gebucht. Scanne die erste Auftragskarte oder trage von Hand ein.</div>`;
@@ -705,7 +705,7 @@ function reportText(date,c){
  if(st)L.push(`Abwesenheit: ${STATUS[st]}${st==='urlaub_std'?' '+fmtD(num(S.days[date].statusH))+' Std.':''}`,'');
  if(!c.rows.length&&!st)L.push('Keine Aufträge gebucht.');
  c.rows.forEach(({e,min},i)=>{
-  L.push(`${i+1}. ${e.kunde||'Ohne Namen'} | Kd.-Nr. ${e.kdnr||'–'} | Pos. ${e.pos||'–'}`);
+  L.push(`${i+1}. ${e.kunde||'Ohne Namen'} | Auftr.-Nr. ${e.kdnr||'–'} | Pos. ${e.pos||'–'}`);
   L.push(`   ${e.art} · ${e.start?e.start+'–'+(e.end||'läuft'):'ohne Uhrzeit'} · ${fmtH(min)} Std.`);
   if(taskStr(e))L.push(`   Tätigkeit: ${taskStr(e)}`);
  });
@@ -716,7 +716,7 @@ function reportText(date,c){
  L.push(`Gesamt netto: ${fmtH(c.net)} Std.`+(creditMin(date)?` (+ ${fmtH(creditMin(date))} Std. ${STATUS[st]})`:''));
  return L.join('\n');
 }
-const CSVHEAD='Datum;Mitarbeiter;Kunde;Kundennr;Position;Art;Von;Bis;Stunden;Tätigkeit';
+const CSVHEAD='Datum;Mitarbeiter;Kunde;Auftragsnr;Position;Art;Von;Bis;Stunden;Tätigkeit';
 const csvQ=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
 const csvLine=(date,name,r)=>[date.split('-').reverse().join('.'),name,r.kunde,r.kdnr,r.pos,r.art,r.von,r.bis,String(r.std).replace('.',','),r.taet].map(csvQ).join(';');
 const rowsOf=c=>c.rows.map(({e,min})=>({id:e.id,kunde:e.kunde||'',kdnr:e.kdnr||'',pos:e.pos||'',art:e.art,von:e.start||'',bis:e.end||'',std:+(min/60).toFixed(2),taet:taskStr(e)}));
@@ -838,27 +838,28 @@ function parseQR(txt){
  txt=String(txt||'').trim();const out={};
  const norm=k=>k.toLowerCase().replace(/[^a-zäöü]/g,'');
  const assign=(k,v)=>{k=norm(k);v=String(v??'').trim();if(!v)return;
-  if(/^(kdnr|kundennr|kundennummer|kdnummer|knr|customerno|customer(id|number)?)$/.test(k)||(k.includes('kund')&&k.includes('n')&&/nr|num/.test(k)))out.kdnr=v;
+  if(/^(auftrag|auftragsnr|auftragsnummer|auftrnr|auftragnr|anr|order|orderno|ordernumber)$/.test(k))out.auftrag=v;
+  else if(/^(kdnr|kundennr|kundennummer|kdnummer|knr|customerno|customer(id|number)?)$/.test(k)||(k.includes('kund')&&k.includes('n')&&/nr|num/.test(k)))out.kdnr=v;
   else if(/^(pos|position|posnr|auftragspos|auftragsposition)$/.test(k)||k.startsWith('pos'))out.pos=v;
   else if(/^(kunde|kundenname|name|firma|customer|customername)$/.test(k))out.kunde=v;
-  else if(/^(auftrag|auftragsnr|auftragsnummer|order)$/.test(k))out.auftrag=v;};
- try{const j=JSON.parse(txt);if(j&&typeof j==='object'){for(const k in j)assign(k,j[k]);if(out.kunde||out.kdnr)return finish(out)}}catch(e){}
- if(/[=:]/.test(txt)){txt.split(/[;\n|&]+/).forEach(p=>{const m=p.match(/^\s*([^=:]+?)\s*[=:]\s*(.*)$/);if(m)assign(m[1],m[2])});if(out.kunde||out.kdnr||out.pos)return finish(out)}
+};
+ try{const j=JSON.parse(txt);if(j&&typeof j==='object'){for(const k in j)assign(k,j[k]);if(out.kunde||out.kdnr||out.auftrag)return finish(out)}}catch(e){}
+ if(/[=:]/.test(txt)){txt.split(/[;\n|&]+/).forEach(p=>{const m=p.match(/^\s*([^=:]+?)\s*[=:]\s*(.*)$/);if(m)assign(m[1],m[2])});if(out.kunde||out.kdnr||out.auftrag||out.pos)return finish(out)}
  const parts=txt.split(/[;\n|\t]+|,(?=\s*\S)/).map(s=>s.trim()).filter(Boolean);
  if(parts.length>=2){
-  const numIdx=parts.findIndex(p=>/^\d{3,}$/.test(p));
+  const numIdx=parts.findIndex(p=>/^[a-z]{0,4}[-\/ ]?\d[\d\-\/.]{2,}$/i.test(p));
   if(numIdx>=0){out.kdnr=parts[numIdx];const rest=parts.filter((_,i)=>i!==numIdx);
    const nameIdx=rest.findIndex(p=>/[a-zäöüß]{2,}/i.test(p));if(nameIdx>=0){out.kunde=rest[nameIdx];rest.splice(nameIdx,1)}
    if(rest.length)out.pos=rest[0].replace(/^pos\.?\s*/i,'')}
   else{out.kunde=parts[0];out.kdnr=parts[1];if(parts[2])out.pos=parts[2]}
   return finish(out)}
  out.kunde=txt;return finish(out);
- function finish(o){if(o.auftrag&&!o.pos)o.pos=o.auftrag;return o}
+ function finish(o){if(o.auftrag)o.kdnr=o.auftrag;delete o.auftrag;return o} // Feld kdnr = Auftragsnummer
 }
 function applyQR(txt){
  const o=parseQR(txt);
  if(o.kunde)$('eKunde').value=o.kunde;if(o.kdnr)$('eKdnr').value=o.kdnr;if(o.pos)$('ePos').value=o.pos;
- $('qrMsg').className='msg ok';$('qrMsg').textContent='Erkannt: '+[o.kunde,o.kdnr&&'Kd. '+o.kdnr,o.pos&&'Pos. '+o.pos].filter(Boolean).join(' · ')+'. Bitte kurz prüfen.';
+ $('qrMsg').className='msg ok';$('qrMsg').textContent='Erkannt: '+[o.kunde,o.kdnr&&'Auftr. '+o.kdnr,o.pos&&'Pos. '+o.pos].filter(Boolean).join(' · ')+'. Bitte kurz prüfen.';
  $('qrText').value=txt;
 }
 async function decodeFile(file){
@@ -877,7 +878,7 @@ async function decodeFile(file){
 }
 $('qrFile').onchange=ev=>{const f=ev.target.files[0];if(f)decodeFile(f);ev.target.value=''};
 $('qrApply').onclick=()=>applyQR($('qrText').value);
-$('qrDemo').onclick=()=>applyQR('KdNr=10452;Kunde=Schreinerei Bauer GmbH;Pos=3');
+$('qrDemo').onclick=()=>applyQR('AuftrNr=24-1187;Kunde=Schreinerei Bauer GmbH;Pos=3');
 
 /* ---------- Events Hauptansicht ---------- */
 $('bScan').onclick=()=>openSheet(null,true);
@@ -915,9 +916,9 @@ const statusStr=date=>{const d=S.days[date];return d?.status?STATUS[d.status]+(d
 function diffReport(prev,nw){
  const L=[],P=prev.rows||[],N=nw.rows||[];
  const v=x=>x===''||x==null?'–':typeof x==='number'?fmtD(x):x;
- const desc=r=>`${r.kunde||'Ohne Namen'} (Kd. ${r.kdnr||'–'}, Pos. ${r.pos||'–'})`;
+ const desc=r=>`${r.kunde||'Ohne Namen'} (Auftr. ${r.kdnr||'–'}, Pos. ${r.pos||'–'})`;
  const full=r=>`${desc(r)}, ${r.art}, ${r.von?r.von+'–'+(r.bis||'?'):'ohne Uhrzeit'}, ${fmtD(r.std)} Std.${r.taet?', '+r.taet:''}`;
- const F=[['kunde','Kunde'],['kdnr','Kd.-Nr.'],['pos','Pos.'],['art','Art'],['von','Von'],['bis','Bis'],['std','Std.'],['taet','Tätigkeit']];
+ const F=[['kunde','Kunde'],['kdnr','Auftr.-Nr.'],['pos','Pos.'],['art','Art'],['von','Von'],['bis','Bis'],['std','Std.'],['taet','Tätigkeit']];
  const used=new Set();
  N.forEach((n,i)=>{let p=P.find(x=>x.id&&x.id===n.id);if(!p&&!P.some(x=>x.id)&&P[i])p=P[i];
   if(!p){L.push('Neu: '+full(n));return}used.add(p);
@@ -1010,7 +1011,7 @@ function renderChef(){
    const st=d.geaendert?'<span class="badge chg">geändert</span>':d.erledigt?'<span class="badge ok">übertragen</span>':'<span class="badge">neu</span>';
    return `<div class="dayrow"><div class="dayhead"><b>${dLabel(d.date)} · ${esc(fmtD(+d.netto||0))} Std.${d.status?' · '+esc(d.status):''}</b>${st}
    <label><input type="checkbox" data-done="${esc(x.id)}|${esc(d.date)}" ${d.erledigt?'checked':''}>übertragen</label></div>
-   ${Array.isArray(d.rows)&&d.rows.length?`<table class="stack"><thead><tr><th>Kunde</th><th>Kd.-Nr.</th><th>Pos.</th><th>Art</th><th>Zeit</th><th>Std.</th><th>Tätigkeit</th></tr></thead><tbody>${d.rows.map(r=>`<tr><td data-l="Kunde">${esc(r.kunde)}</td><td data-l="Kd.-Nr.">${esc(r.kdnr)}</td><td data-l="Pos.">${esc(r.pos)}</td><td data-l="Art">${esc(r.art)}</td><td data-l="Zeit">${r.von?esc(r.von)+'–'+esc(r.bis||''):''}</td><td data-l="Std." class="n">${esc(fmtD(+r.std||0))}</td><td data-l="Tätigkeit">${esc(r.taet)}</td></tr>`).join('')}</tbody></table>`:d.status?'':`<pre style="white-space:pre-wrap;font:14px/1.5 ui-monospace,monospace;margin:6px 0 0">${esc(d.text)}</pre>`}
+   ${Array.isArray(d.rows)&&d.rows.length?`<table class="stack"><thead><tr><th>Kunde</th><th>Auftr.-Nr.</th><th>Pos.</th><th>Art</th><th>Zeit</th><th>Std.</th><th>Tätigkeit</th></tr></thead><tbody>${d.rows.map(r=>`<tr><td data-l="Kunde">${esc(r.kunde)}</td><td data-l="Auftr.-Nr.">${esc(r.kdnr)}</td><td data-l="Pos.">${esc(r.pos)}</td><td data-l="Art">${esc(r.art)}</td><td data-l="Zeit">${r.von?esc(r.von)+'–'+esc(r.bis||''):''}</td><td data-l="Std." class="n">${esc(fmtD(+r.std||0))}</td><td data-l="Tätigkeit">${esc(r.taet)}</td></tr>`).join('')}</tbody></table>`:d.status?'':`<pre style="white-space:pre-wrap;font:14px/1.5 ui-monospace,monospace;margin:6px 0 0">${esc(d.text)}</pre>`}
    ${d.pausen?`<p class="note" style="margin:4px 0 0">Pausen: ${esc(d.pausen)}</p>`:''}
    ${(d.aenderungen||[]).length?`<details><summary>Änderungsverlauf (${d.aenderungen.length})</summary>${d.aenderungen.slice().reverse().map(a=>`<div class="when">${tStr(a.t)}${a.nachUebertragung?' · nach Übertragung':''}</div><ul>${a.list.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`).join('')}</details>`:''}</div>`}).join('')}</div>`}).join('')
   :'<div class="empty">Für diese Woche ist noch nichts eingegangen.</div>';
