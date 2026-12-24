@@ -198,7 +198,7 @@ function renderStart(){
 /** Stand in der Kundenliste: offen und fertig mit Anzahl; abgerechnet nur, wenn sonst nichts mehr ansteht */
 function kundeStand(as){
  const n=s=>as.filter(a=>a.status===s).length,t=(s,x)=>`<span class="badge st-${s}">${x}</span>`;
- return[n('offen')&&t('offen',n('offen')+' offen'),n('fertig')&&t('fertig',n('fertig')+' fertig')].filter(Boolean).join(' ')||(as.length?t('abgerechnet','abgerechnet'):t('abgerechnet','kein Auftrag'));
+ return[n('offen')&&t('offen',n('offen')+' offen'),n('fertig')&&t('fertig',n('fertig')+' fertig')].filter(Boolean).join(' ')||(as.length?t('abgerechnet','abgerechnet'):t('leer','kein Auftrag'));
 }
 function renderKunden(){
  $('kHinweis').innerHTML=hinweis();
