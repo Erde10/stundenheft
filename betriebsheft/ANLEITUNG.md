@@ -24,7 +24,7 @@ alten Stundenheft, kann das Handy beide Apps beim Installieren verwechseln.
 
 ## 3. Loslegen
 1. **Der Chef zuerst:** Link öffnen → Konto anlegen. Wer sich als Erstes registriert, ist Chef.
-2. **Optionen → Stundensätze** für Werkstatt und Montage eintragen, dann unter **Optionen → Preise und Lieferanten pflegen**
+2. **Optionen → Stundensätze** für Werkstatt und Montage eintragen, dann auf der Startseite unter **Materialpreise**
    die Materialpreise (die Liste ist vorbereitet, die Preise sind leer).
 3. Mitarbeiter legen sich selbst ein Konto an. Der Chef schaltet sie unter **Chef → Team** frei
    („Darf Kunden und Aufträge sehen“) – vorher sehen sie keine Kundendaten.

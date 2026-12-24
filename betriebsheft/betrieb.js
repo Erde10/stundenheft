@@ -28,7 +28,7 @@ const kundeVon=id=>B.kunden.find(k=>k.id===id);
 const auftragVon=id=>B.auftraege.find(a=>a.id===id);
 const auftraegeVon=kid=>B.auftraege.filter(a=>a.kunde_id===kid).sort((a,b)=>a.pos.localeCompare(b.pos,'de',{numeric:true}));
 const STAT={offen:'offen',fertig:'fertig',abgerechnet:'abgerechnet'};
-const statTag=a=>`<span class="badge ${a.status==='offen'?'':a.status==='fertig'?'chg':'ok'}">${STAT[a.status]}</span>`;
+const statTag=a=>`<span class="badge st-${a.status}">${STAT[a.status]}</span>`;
 const auftragName=a=>a.titel||'Position '+a.pos;
 
 function bSpeichern(){try{localStorage.setItem(bKey(),JSON.stringify({kunden:B.kunden,auftraege:B.auftraege,lieferanten:B.lieferanten}))}catch(e){}}
@@ -188,6 +188,7 @@ function renderStart(){
   <button class="kachel" data-tu="belegWahl">${I('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>')}<b>Rechnung ablegen</b><span>Foto oder PDF</span></button>
   <button class="kachel" data-tu="kundeNeu">${I('<circle cx="10" cy="8" r="4"/><path d="M3 21c0-4 3-6 7-6 1.500 0 3 .3 4 1M18 14v6M15 17h6"/>')}<b>Neuer Kunde</b><span>mit Kundennummer</span></button>
   <button class="kachel" data-go="kunden">${I('<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>')}<b>Kunden</b><span>${B.kunden.length} angelegt</span></button>
+  ${chef()?`<button class="kachel breit" data-go="preise">${I('<path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.500"/>')}<div><b>Materialpreise</b><span>Preise ansehen, ändern, neues Material anlegen</span></div></button>`:''}
  </div>
  ${Q.length?`<p class="msg" style="margin-top:14px">${Q.length} Rechnung(en) warten auf das Hochladen.</p>`:''}
  ${fertig.length?`<h2>Fertig – Rechnung schreiben (${fertig.length})</h2><div class="list">${fertig.map(a=>auftragKarte(a,true)).join('')}</div>`:''}
@@ -200,7 +201,7 @@ function renderKunden(){
  const w=$('kSuche').value.toLowerCase().split(/\s+/).filter(Boolean);
  const l=B.kunden.filter(k=>{const h=`${k.name} ${k.nr} ${ziff(k.nr)} ${k.strasse} ${k.plz} ${k.ort} ${k.telefon} ${k.email}`.toLowerCase();return w.every(x=>h.includes(x))});
  $('kListe').innerHTML=l.slice(0,200).map(k=>{const n=auftraegeVon(k.id).filter(a=>a.status==='offen').length;
-  return`<button class="card" data-go="kunde|${esc(k.id)}"><div><div class="k">${esc(k.name)}</div><div class="m">${esc(k.nr)}${k.ort?' · '+esc(k.ort):''}</div></div><div class="re">${n?`<span class="badge">${n} offen</span>`:''}</div></button>`}).join('')
+  return`<button class="card" data-go="kunde|${esc(k.id)}"><div><div class="k">${esc(k.name)}</div><div class="m">${esc(k.nr)}${k.ort?' · '+esc(k.ort):''}</div></div><div class="re">${n?`<span class="badge st-offen">${n} offen</span>`:''}</div></button>`}).join('')
   ||`<div class="empty">${w.length?'Kein Kunde gefunden.':'Noch keine Kunden angelegt.'}</div>`;
 }
 $('kSuche').oninput=renderKunden;$('kNeu').onclick=()=>kundeBogen();
@@ -524,13 +525,16 @@ function matBogen(a){
   if(s===0){
    bogen('Material eintragen',`${kopf('Was wurde gebraucht?')}<p class="note" style="margin:-4px 0 10px">${esc(k.name)} · ${esc(auftragName(a))}. Du kannst mehrere antippen.</p>
    <div class="f"><label for="mSuche">Material suchen</label><input id="mSuche" type="search" value="${esc(q)}" placeholder="z. B. Spanplatte weiß" autocomplete="off"></div><div class="katalog" id="mListe"></div>
-   ${wahl.filter(z=>!z.artikel_id).map(z=>`<div class="msg" style="margin-bottom:8px">Zusätzlich: ${esc(z.name)} (${esc(z.einheit)})</div>`).join('')}
-   <details><summary>Anderes Material, das nicht in der Liste steht</summary><div class="two">${feld('mName','Bezeichnung','')}<div class="f"><label for="mEin">Einheit</label><select id="mEin">${optionen(EINHEIT)}</select></div></div><button type="button" class="btn" id="mDazu">Hinzufügen</button></details>${fuss('Weiter')}`);
+   ${wahl.filter(z=>!z.artikel_id).map(z=>`<div class="msg" style="margin-bottom:8px">Zusätzlich gewählt: ${esc(z.name)}${z.pText?` · ${esc(z.pText)} € / `:' · je '}${esc(z.einheit)}</div>`).join('')}
+   ${chef()?'<button type="button" class="linkbtn" style="border:0;padding-left:0" data-tu="zuPreisen">Preise ändern oder Material dauerhaft anlegen ›</button>':''}<details><summary>Anderes Material, das nicht in der Liste steht</summary><div class="two">${feld('mName','Bezeichnung','')}<div class="f"><label for="mEin">Einheit</label><select id="mEin">${optionen(EINHEIT)}</select></div></div>${chef()?`${feld('mPreis','Preis netto je Einheit (€)','','inputmode="decimal" placeholder="z. B. 14,90"')}<label class="frei" style="margin-bottom:10px"><input type="checkbox" id="mListeRein">Auch in die Preisliste aufnehmen</label>`:''}<button type="button" class="btn" id="mDazu">Hinzufügen</button></details>${fuss('Weiter')}`);
    liste();$('mSuche').oninput=()=>{q=$('mSuche').value;liste()};
    $('mListe').onclick=ev=>{const b=ev.target.closest('[data-art]');if(!b)return;const id=b.dataset.art,x=B.artikel.find(y=>y.id===id);
     wahl=wahl.some(z=>z.artikel_id===id)?wahl.filter(z=>z.artikel_id!==id):[...wahl,{id:neueId(),artikel_id:id,name:x.name,einheit:x.einheit,pText:geldEin(x.preis)}];
     b.setAttribute('aria-pressed',wahl.some(z=>z.artikel_id===id));$('bogenOk').textContent=wahl.length?`Weiter (${wahl.length})`:'Weiter'};
-   $('mDazu').onclick=()=>{const n=$('mName').value.trim();if(!n){bogenMsg('Bitte eine Bezeichnung eintragen.');return}wahl.push({id:neueId(),artikel_id:null,name:n,einheit:$('mEin').value,pText:''});zeig()};
+   beiOk(async()=>{const n=$('mName').value.trim(),e=$('mEin').value;if(!n)throw eigen('Bitte eine Bezeichnung eintragen.');
+    const p=chef()?preisLesen($('mPreis').value):null;let aid=null;
+    if($('mListeRein')?.checked)aid=(await artikelSpeichern({id:neueId(),name:n,einheit:e,gruppe:'Sonstiges'},p)).id;
+    wahl.push({id:neueId(),artikel_id:aid,name:n,einheit:e,pText:geldEin(p)});zeig();toast(aid?'Gewählt und in der Preisliste gespeichert':'Hinzugefügt')},'mDazu');
    beiOk(async()=>{if($('mName').value.trim())throw eigen('Bei „Anderes Material“ noch auf Hinzufügen tippen.');if(!wahl.length)throw eigen('Bitte mindestens ein Material antippen.');s=1;zeig()});
   }else if(s===1){
    bogen('Material eintragen',kopf('Wie viel davon?')+wahl.map((z,i)=>`<div class="mzeile"><div class="kopf"><b>${esc(z.name)}</b><span class="note" style="margin:0" id="ms${i}"></span></div><div class="${chef()?'two':''}">${feld('mm'+i,`Menge in ${esc(z.einheit)}`,z.mText??'','inputmode="decimal" placeholder="z. B. 12,5"')}${chef()?feld('mp'+i,`Preis netto je ${esc(z.einheit)}`,z.pText,'inputmode="decimal"'):''}</div></div>`).join('')+fuss('Weiter'));
@@ -568,9 +572,10 @@ function matBearbeiten(id){
 function renderPreise(){
  const el=$('v-preise');if(!chef()){el.innerHTML='<div class="empty">Nicht verfügbar.</div>';return}
  if(el.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return; // nicht beim Tippen neu aufbauen
- el.innerHTML=`${hinweis()}<p class="note" style="margin:0 0 4px">Preise netto je Einheit. Sie gelten für neue Einträge, schon eingetragenes Material behält seinen Preis.</p>
- ${artikelGruppen().map(([g,l])=>`<h2>${esc(g)}</h2><div class="visit" style="gap:0">${l.map(x=>`<div class="pzeile"><div><b>${esc(x.name)}</b><small>€ je ${esc(x.einheit)}</small></div><input data-preis="${esc(x.id)}" value="${geldEin(x.preis)}" inputmode="decimal" placeholder="–" aria-label="Preis ${esc(x.name)}"><button data-tu="artWeg" data-id="${esc(x.id)}" aria-label="${esc(x.name)} löschen">×</button></div>`).join('')}</div>`).join('')}
- <button class="gross-btn" data-tu="artNeu">+ Neues Material</button>
+ el.innerHTML=`${hinweis()}<p class="note" style="margin:0 0 4px">Tippe rechts in ein Preisfeld, um den Preis zu ändern, oder auf den Namen, um Bezeichnung und Einheit zu ändern. Alle Preise netto. Sie gelten für neue Einträge, schon eingetragenes Material behält seinen Preis.</p>
+ ${DEMO?'<div class="msg err" style="margin-top:10px">Die Preise hier sind nur erfundene Beispiele. In deiner echten App sind die Felder leer und du trägst deine eigenen ein.</div>':''}
+ <button class="btn pri" style="margin-top:12px" data-tu="artNeu">+ Neues Material</button>
+ ${artikelGruppen().map(([g,l])=>`<h2>${esc(g)}</h2><div class="visit" style="gap:0">${l.map(x=>`<div class="pzeile"><button class="pname" data-tu="artBearb" data-id="${esc(x.id)}"><b>${esc(x.name)}</b><small>€ je ${esc(x.einheit)} · ändern</small></button><input data-preis="${esc(x.id)}" value="${geldEin(x.preis)}" inputmode="decimal" placeholder="–" aria-label="Preis ${esc(x.name)}"><button data-tu="artWeg" data-id="${esc(x.id)}" aria-label="${esc(x.name)} löschen">×</button></div>`).join('')}</div>`).join('')}
  <h2>Lieferanten</h2><p class="note" style="margin:-4px 0 10px">Diese Auswahl erscheint beim Rechnung ablegen.</p>
  ${B.lieferanten.map(l=>`<div class="presetrow"><div class="card" style="flex:1"><b>${esc(l.name)}</b></div><button data-tu="liefWeg" data-id="${esc(l.id)}" aria-label="${esc(l.name)} löschen">×</button></div>`).join('')}
  <div class="presetrow"><input id="lNeu" placeholder="Neuer Lieferant" aria-label="Neuer Lieferant" autocomplete="off"><button data-tu="liefNeu" aria-label="Hinzufügen">+</button></div>`;
@@ -581,13 +586,18 @@ $('v-preise').addEventListener('change',async ev=>{
  try{online();gut(await sb.from('artikel_preise').upsert({artikel_id:x.id,preis:p},{onConflict:'artikel_id'}));x.preis=p;toast('Preis gespeichert')}catch(e){toast(e.eigen||fehlerText(e))}
  i.value=geldEin(x.preis);
 });
-function artikelBogen(){
- const id=neueId();
- bogen('Neues Material',`${feld('nName','Bezeichnung','','placeholder="z. B. Spanplatte weiß 19 mm"')}<div class="two"><div class="f"><label for="nGr">Gruppe</label><select id="nGr">${optionen(GRUPPE)}</select></div><div class="f"><label for="nEin">Einheit</label><select id="nEin">${optionen(EINHEIT)}</select></div></div>${feld('nPreis','Preis netto je Einheit (€)','','inputmode="decimal"')}${knoepfe()}`);
- beiOk(async()=>{const name=$('nName').value.trim(),p=geld($('nPreis').value);if(!name)throw eigen('Bitte eine Bezeichnung eintragen.');if(Number.isNaN(p)||p<0||p>=1e6)throw eigen('Den Preis kann ich nicht lesen – z. B. 14,90 eintragen.');online();
-  const z={id,name,gruppe:$('nGr').value,einheit:$('nEin').value,sort:Math.max(0,...B.artikel.map(x=>x.sort))+1};
-  gut(await sb.from('artikel').upsert(z).select().single());gut(await sb.from('artikel_preise').upsert({artikel_id:id,preis:p},{onConflict:'artikel_id'}));
-  B.artikel.push({...z,preis:p});bogenZu();toast('Material angelegt');zeichne()});
+function preisLesen(t){const p=geld(t);if(Number.isNaN(p)||p<0||p>=1e6)throw eigen('Den Preis kann ich nicht lesen – z. B. 14,90 eintragen.');return p}
+async function artikelSpeichern(z,p){
+ online();const alt=B.artikel.find(x=>x.id===z.id);
+ z={sort:alt?.sort??Math.max(0,...B.artikel.map(x=>x.sort))+1,...z};
+ gut(await sb.from('artikel').upsert(z).select().single());gut(await sb.from('artikel_preise').upsert({artikel_id:z.id,preis:p},{onConflict:'artikel_id'}));
+ const neu={...z,preis:p};B.artikel=alt?B.artikel.map(x=>x.id===z.id?neu:x):[...B.artikel,neu];return neu;
+}
+function artikelBogen(x){
+ const id=x?.id||neueId();
+ bogen(x?'Material ändern':'Neues Material',`${feld('nName','Bezeichnung',x?.name,'placeholder="z. B. Spanplatte weiß 19 mm"')}<div class="two"><div class="f"><label for="nGr">Gruppe</label><select id="nGr">${optionen([...new Set([...GRUPPE,...(x?[x.gruppe]:[])])],x?.gruppe)}</select></div><div class="f"><label for="nEin">Einheit</label><select id="nEin">${optionen([...new Set([...EINHEIT,...(x?[x.einheit]:[])])],x?.einheit)}</select></div></div>${feld('nPreis','Preis netto je Einheit (€)',geldEin(x?.preis),'inputmode="decimal"')}${knoepfe()}`);
+ beiOk(async()=>{const name=$('nName').value.trim();if(!name)throw eigen('Bitte eine Bezeichnung eintragen.');
+  await artikelSpeichern({id,name,gruppe:$('nGr').value,einheit:$('nEin').value},preisLesen($('nPreis').value));bogenZu();toast('Gespeichert');zeichne()});
 }
 async function artikelWeg(id){
  const x=B.artikel.find(y=>y.id===id);
@@ -616,7 +626,7 @@ const mitToast=fn=>async(id,b)=>{b.disabled=true;try{await fn(id)}catch(e){conso
 const TU={
  liefWahl:(n,b)=>{$('rLief').value=n;b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))},
  matNeu:id=>matBogen(auftragVon(id)),matZeigen:id=>matBearbeiten(id),artNeu:()=>artikelBogen(),artWeg:artikelWeg,liefNeu,liefWeg,
- zu:bogenZu,neuLaden:()=>ladeKunde(kundeDerSeite()),drucken:()=>{if(DEMO)toast('In der Vorschau kann Drucken gesperrt sein – in der fertigen App geht es');window.print()},
+ zu:bogenZu,zuPreisen:()=>{bogenZu();show('preise')},artBearb:id=>artikelBogen(B.artikel.find(x=>x.id===id)),neuLaden:()=>ladeKunde(kundeDerSeite()),drucken:()=>{if(DEMO)toast('In der Vorschau kann Drucken gesperrt sein – in der fertigen App geht es');window.print()},
  stunden:()=>{cur=today();show('heute')},
  kundeNeu:()=>kundeBogen(),kundeBearb:id=>kundeBogen(kundeVon(id)),
  auftragNeu:id=>auftragBogen(id),auftragBearb:id=>auftragBogen(auftragVon(id).kunde_id,auftragVon(id)),
