@@ -1,6 +1,9 @@
 'use strict';
 /* Demo-Modus: läuft, solange in config.js kein Server eingetragen ist.
    Ersetzt Supabase durch erfundene Beispieldaten im Arbeitsspeicher – nach dem Neuladen ist alles wieder wie am Anfang. */
+const DEMO_LIEFERANTEN=["Stadelbauer", "ZTG", "Häfele", "OPO", "ASAL", "Speedmaster", "Maier + Kaufmann", "Carl Götz", "Habisreutinger", "Würth"];
+// Preise sind erfundene Beispiele
+const DEMO_ARTIKEL=[["Spanplatte weiß 19 mm", "Platten", "m²", 14.9], ["Spanplatte weiß 16 mm", "Platten", "m²", 13.5], ["Spanplatte weiß 25 mm", "Platten", "m²", 19.9], ["Spanplatte Dekor 19 mm", "Platten", "m²", 22.5], ["Rückwand weiß 8 mm", "Platten", "m²", 8.9], ["MDF roh 19 mm", "Platten", "m²", 12.8], ["Multiplex Birke 18 mm", "Platten", "m²", 38], ["Kante weiß ABS 1 mm", "Kanten", "m", 0.6], ["Kante weiß ABS 2 mm", "Kanten", "m", 0.95], ["Kante Dekor ABS 1 mm", "Kanten", "m", 1.1], ["Topfband mit Dämpfung", "Beschläge", "Stück", 3.2], ["Schubkastenauszug mit Dämpfung", "Beschläge", "Paar", 24], ["Möbelgriff", "Beschläge", "Stück", 4.5], ["Bodenträger", "Beschläge", "Stück", 0.15], ["Sockelfuß verstellbar", "Beschläge", "Stück", 1.2], ["Kleiderstange", "Beschläge", "m", 6.5], ["Lack / Öl", "Oberfläche", "Liter", 28], ["Kleinmaterial (Schrauben, Dübel, Leim)", "Sonstiges", "Stück", 15]];
 function demoServer(){
  const ich='demo-'+Math.random().toString(36).slice(2),max='demo-max',J=today().slice(0,4),t=n=>addDays(today(),n);
  for(const k of Object.keys(localStorage))if(/^(bhstunden|betriebsheft)\..*demo-/.test(k))localStorage.removeItem(k);
@@ -22,13 +25,17 @@ function demoServer(){
   {id:'b3',kunde_id:'k1',auftrag_id:'a1',lieferant:'Türenwerk Beispiel',nr:'88-120',datum:at[3],betrag:1290,bemerkung:''}].map(b=>({...b,created_by:ich,created_at:jetzt(),dateien:[{pfad:`demo/${b.id}.jpg`,typ:'image/jpeg'}]}));
  T.betrieb=[{id:1,satz_werkstatt:58,satz_montage:64}];
  T.abschluesse=[{auftrag_id:'a1',data:{werk:240,mon:450,material:1290,saetze:{werk:58,mon:64},am:Date.now()}}];
+ T.lieferanten=DEMO_LIEFERANTEN.map((name,i)=>({id:'l'+i,name,sort:i+1}));
+ T.artikel=DEMO_ARTIKEL.map(([name,gruppe,einheit],i)=>({id:'m'+i,name,gruppe,einheit,sort:i+1}));T.artikel_preise=DEMO_ARTIKEL.map((a,i)=>({artikel_id:'m'+i,preis:a[3]}));
+ const mb=(id,ai,menge)=>({id,kunde_id:'k2',auftrag_id:'a3',artikel_id:'m'+ai,name:DEMO_ARTIKEL[ai][0],einheit:DEMO_ARTIKEL[ai][2],menge,datum:at[0],created_by:ich});
+ T.material=[mb('mb1',0,9.5),mb('mb2',7,24),mb('mb3',10,8)];T.material_preise=T.material.map(m=>({material_id:m.id,kunde_id:'k2',preis:T.artikel_preise.find(p=>p.artikel_id===m.artikel_id).preis}));
  const ber=(d,rows)=>({user_id:max,date:d,data:{name:'Max Muster',rows,netto:rows.reduce((s,r)=>s+r.std,0),gutschrift:0,status:'',pausen:'Frühstück 15 Min., Mittag 30 Min.',erledigt:d!==at[0],gesendet:Date.now(),text:''}});
  T.reports=[ber(at[3],[z('r1','a1','k1','1','Werkstatt','07:00','11:15',4,'Zuschnitt'),z('r2','a2','k2','1','Werkstatt','11:15','16:00',4.25,'Zuschnitt, CNC-Arbeit')]),
   ber(at[2],[z('r3','a1','k1','1','Montage','07:00','15:15',7.5,'Montage beim Kunden')]),ber(at[1],[z('r4','a2','k2','1','Werkstatt','07:00','15:45',8,'Zusammenbau')]),
   ber(at[0],[z('r5','a2','k2','1','Montage','07:00','14:15',6.5,'Montage beim Kunden')])];
  const e={id:'e1',date:at[0],created:1,kunde:'Café Lindenhof',kdnr:`${J}-1002`,pos:'1',aid:'a4',art:'Werkstatt',start:'07:00',end:'11:15',hours:null,tasks:['Zuschnitt'],note:'',u:1};
  T.entries=[{id:'e1',user_id:ich,date:e.date,data:e}];T.days=[];
- const pk={abschluesse:['auftrag_id'],days:['user_id','date'],reports:['user_id','date']},dateien=new Map();
+ const pk={artikel_preise:['artikel_id'],material_preise:['material_id'],abschluesse:['auftrag_id'],days:['user_id','date'],reports:['user_id','date']},dateien=new Map();
  const kopie=x=>JSON.parse(JSON.stringify(x));
  function abfrage(name,quelle){
   let tu='select',w=null,f=[],ord=[],einz='',bereich=null;
@@ -46,9 +53,10 @@ function demoServer(){
    }else if(tu==='update'){l=l.filter(trifft);l.forEach(r=>Object.assign(r,kopie(w)))}
    else if(tu==='delete'){l=l.filter(trifft);
     if(name==='kunden'&&l.some(k=>T.auftraege.concat(T.belege).some(x=>x.kunde_id===k.id)))return{data:null,error:{code:'23503',message:''}};
-    T[name]=T[name].filter(r=>!l.includes(r))}
+    T[name]=T[name].filter(r=>!l.includes(r));
+    if(name==='material')T.material_preise=T.material_preise.filter(p=>T.material.some(m=>m.id===p.material_id))}
    else l=l.filter(trifft);
-   l=[...l];if(ord.length)l.sort((a,b)=>{for(const[k,auf]of ord){const c=String(a[k]).localeCompare(String(b[k]));if(c)return auf?c:-c}return 0});
+   l=[...l];if(ord.length)l.sort((a,b)=>{for(const[k,auf]of ord){const c=String(a[k]).localeCompare(String(b[k]),'de',{numeric:true});if(c)return auf?c:-c}return 0});
    if(bereich)l=l.slice(bereich[0],bereich[1]+1);
    l=kopie(l);
    return einz?l[0]||einz==='vielleicht'?{data:l[0]||null,error:null}:{data:null,error:{message:'nicht gefunden'}}:{data:l,error:null};
@@ -71,7 +79,7 @@ function demoServer(){
  }
  return{ich,sb:{
   from:n=>abfrage(n),
-  rpc:(n,p)=>n==='kunde_stunden'?abfrage('',stunden(p.kid)):Promise.resolve({data:null,error:null}),
+  rpc:(n,p)=>n==='kunde_stunden'?abfrage('',stunden(p.kid)):n==='material_buchen'?Promise.resolve().then(()=>{const a=T.auftraege.find(x=>x.id===p.auftrag);for(const z of kopie(p.zeilen)){if(T.material.some(m=>m.id===z.id))continue;const{preis,...m}=z;T.material.push({...m,kunde_id:a.kunde_id,auftrag_id:a.id,datum:p.tag,created_by:ich});T.material_preise.push({material_id:z.id,kunde_id:a.kunde_id,preis:preis??null})}return{data:null,error:null}}):Promise.resolve({data:null,error:null}),
   storage:{from:()=>({upload:async(p,b)=>{dateien.set(p,b);return{data:{path:p},error:null}},remove:async l=>{l.forEach(p=>dateien.delete(p));return{data:[],error:null}},
    createSignedUrls:async l=>({data:await Promise.all(l.map(async p=>({path:p,signedUrl:URL.createObjectURL(dateien.get(p)||await musterBild(p))}))),error:null})})},
   channel:()=>{const c={on:()=>c,subscribe:()=>c};return c},removeChannel(){},

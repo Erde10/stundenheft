@@ -69,6 +69,7 @@
  <section class="view" id="v-kunde" hidden></section>
  <section class="view" id="v-auftrag" hidden></section>
  <section class="view" id="v-abschluss" hidden></section>
+ <section class="view" id="v-preise" hidden></section>
 
  <div class="reiter" id="reiter" hidden><button data-v="heute">Tag</button><button data-v="bericht">Bericht &amp; Konto</button></div>
 
@@ -171,12 +172,14 @@
   <p class="note" style="margin-bottom:10px">Diese Auswahl erscheint nach dem Scan. Ändern, löschen oder neue dazunehmen.</p>
   <div id="presets"></div>
   <div class="presetrow"><input id="newPreset" placeholder="Neue Tätigkeit" autocomplete="off"><button id="addPreset" aria-label="Hinzufügen">+</button></div>
-  <h2>Abrechnung in Viertelstunden</h2>
-  <p class="note">Gestartete und Von–bis-Zeiten zählen nur in vollen 15 Minuten: 14 Minuten zählen 0, 29 Minuten zählen 15. Trägst du die Stunden selbst ein (z. B. 0,25), zählt genau das.</p>
+  <h2>Minutengenaue Zeiten</h2>
+  <p class="note">Jede gebuchte Minute zählt auf den Kunden. Liegt eine Pause im Zeitraum, wird sie abgezogen. Angezeigt wird in Dezimalstunden: 1 Std. 30 Min. = 1,50.</p>
   <h2>QR-Code der Auftragskarte</h2>
   <p class="note">Die App liest diese Formate und füllt Kundenname, Auftragsnummer und Position automatisch aus. Was sie nicht zuordnen kann, kannst du nach dem Scan korrigieren.</p>
   <p class="note"><code>AuftrNr=24-1187;Kunde=Bauer GmbH;Pos=3</code><br><code>24-1187;Bauer GmbH;3</code><br><code>{"auftragsnr":"24-1187","kunde":"Bauer GmbH","position":"3"}</code></p>
   <div id="saetze" hidden>
+  <h2>Preisliste und Lieferanten (nur Chef)</h2>
+  <button class="card" data-go="preise"><div><div class="k">Preise und Lieferanten pflegen</div><div class="m">Platten, Kanten, Beschläge … und die Auswahl beim Rechnung ablegen</div></div><div class="re">›</div></button>
   <h2>Stundensätze (nur Chef)</h2>
   <div class="two">
    <div class="f"><label for="bWerk">Werkstatt €/Std. netto</label><input id="bWerk" inputmode="decimal" autocomplete="off"></div>

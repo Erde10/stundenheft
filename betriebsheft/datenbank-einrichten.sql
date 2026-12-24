@@ -459,3 +459,141 @@ drop policy if exists belege_datei_delete on storage.objects;
 create policy belege_datei_delete on storage.objects for delete to authenticated
   using (bucket_id = 'belege' and not public.datei_benutzt(name)
          and (public.is_chef() or (public.is_aktiv() and split_part(name, '/', 1) = auth.uid()::text)));
+
+-- ################  Teil 3: Preisliste, Material, Lieferanten  ################
+
+create table if not exists public.lieferanten (
+  id    uuid primary key default gen_random_uuid(),
+  name  text not null unique check (btrim(name) <> ''),
+  sort  int not null default 0
+);
+create table if not exists public.artikel (
+  id       uuid primary key default gen_random_uuid(),
+  name     text not null check (btrim(name) <> ''),
+  gruppe   text not null default 'Sonstiges',
+  einheit  text not null default 'Stück',
+  sort     int not null default 0
+);
+-- Preise in eigenen Tabellen, damit nur der Chef sie sieht
+create table if not exists public.artikel_preise (
+  artikel_id  uuid primary key references public.artikel on delete cascade,
+  preis       numeric(10,2) check (preis >= 0)
+);
+create table if not exists public.material (
+  id          uuid primary key,
+  kunde_id    uuid not null,
+  auftrag_id  uuid not null,
+  artikel_id  uuid references public.artikel on delete set null,
+  name        text not null check (btrim(name) <> ''),
+  einheit     text not null,
+  menge       numeric(12,3) not null check (menge > 0),
+  datum       date not null,
+  created_by  uuid references auth.users on delete set null,
+  created_at  timestamptz not null default now(),
+  foreign key (auftrag_id, kunde_id) references public.auftraege (id, kunde_id) on delete restrict
+);
+create index if not exists material_kunde on public.material (kunde_id);
+create table if not exists public.material_preise (
+  material_id  uuid primary key references public.material on delete cascade,
+  kunde_id     uuid not null references public.kunden on delete cascade,
+  preis        numeric(10,2) check (preis >= 0)
+);
+create index if not exists material_preise_kunde on public.material_preise (kunde_id);
+
+-- Material buchen: alles oder nichts; der Preis wird aus der Preisliste festgehalten,
+-- eigene Preise darf nur der Chef mitgeben. Doppeltes Senden bucht nicht doppelt.
+create or replace function public.material_buchen(auftrag uuid, tag date, zeilen jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare a public.auftraege; z jsonb; mid uuid; ar public.artikel; p numeric;
+begin
+  if not public.is_aktiv() then raise exception 'Konto nicht freigeschaltet' using errcode = '42501'; end if;
+  select * into a from public.auftraege where id = auftrag;
+  if a.id is null then raise exception 'Nur vorhandene Aufträge können bebucht werden'; end if;
+  if a.status <> 'offen' and not public.is_chef() then raise exception 'Nur offene Aufträge können bebucht werden'; end if;
+  for z in select * from jsonb_array_elements(zeilen) loop
+    ar := null; p := null; mid := null;
+    select * into ar from public.artikel where id = nullif(z->>'artikel_id', '')::uuid;
+    insert into public.material (id, kunde_id, auftrag_id, artikel_id, name, einheit, menge, datum, created_by)
+      values ((z->>'id')::uuid, a.kunde_id, a.id, ar.id, coalesce(ar.name, z->>'name'), coalesce(ar.einheit, z->>'einheit'), (z->>'menge')::numeric, tag, auth.uid())
+      on conflict (id) do nothing returning id into mid;
+    if mid is null then continue; end if;
+    if public.is_chef() and z ? 'preis' then p := (z->>'preis')::numeric;
+    elsif ar.id is not null then select preis into p from public.artikel_preise where artikel_id = ar.id;
+    end if;
+    insert into public.material_preise (material_id, kunde_id, preis) values (mid, a.kunde_id, p);
+  end loop;
+end $$;
+revoke all on function public.material_buchen(uuid, date, jsonb) from public, anon;
+grant execute on function public.material_buchen(uuid, date, jsonb) to authenticated;
+
+alter table public.lieferanten     enable row level security;
+alter table public.artikel         enable row level security;
+alter table public.artikel_preise  enable row level security;
+alter table public.material        enable row level security;
+alter table public.material_preise enable row level security;
+
+drop policy if exists lieferanten_select on public.lieferanten;
+create policy lieferanten_select on public.lieferanten for select to authenticated using (public.is_aktiv());
+drop policy if exists lieferanten_chef on public.lieferanten;
+create policy lieferanten_chef on public.lieferanten for all to authenticated using (public.is_chef()) with check (public.is_chef());
+drop policy if exists artikel_select on public.artikel;
+create policy artikel_select on public.artikel for select to authenticated using (public.is_aktiv());
+drop policy if exists artikel_chef on public.artikel;
+create policy artikel_chef on public.artikel for all to authenticated using (public.is_chef()) with check (public.is_chef());
+drop policy if exists artikel_preise_chef on public.artikel_preise;
+create policy artikel_preise_chef on public.artikel_preise for all to authenticated using (public.is_chef()) with check (public.is_chef());
+drop policy if exists material_preise_chef on public.material_preise;
+create policy material_preise_chef on public.material_preise for all to authenticated using (public.is_chef()) with check (public.is_chef());
+
+-- Material: Mitarbeiter nur das eigene und nur bei offenen Aufträgen; angelegt wird nur über material_buchen
+drop policy if exists material_select on public.material;
+create policy material_select on public.material for select to authenticated
+  using (public.is_chef() or (public.is_aktiv() and created_by = auth.uid()));
+drop policy if exists material_update on public.material;
+create policy material_update on public.material for update to authenticated
+  using (public.is_chef() or (public.is_aktiv() and created_by = auth.uid() and public.auftrag_offen(auftrag_id)))
+  with check (public.is_chef() or (public.is_aktiv() and created_by = auth.uid() and public.auftrag_offen(auftrag_id)));
+drop policy if exists material_delete on public.material;
+create policy material_delete on public.material for delete to authenticated
+  using (public.is_chef() or (public.is_aktiv() and created_by = auth.uid() and public.auftrag_offen(auftrag_id)));
+
+revoke all on public.lieferanten, public.artikel, public.artikel_preise, public.material, public.material_preise from anon, authenticated;
+grant select, insert, update, delete on public.lieferanten, public.artikel, public.artikel_preise, public.material_preise to authenticated;
+grant select, delete on public.material to authenticated;
+grant update (menge) on public.material to authenticated;
+
+-- Startwerte nur, solange die Listen leer sind. Preise trägt der Chef in der App ein.
+insert into public.lieferanten (name, sort)
+select v.name, v.sort from (values
+  ('Stadelbauer', 1),
+  ('ZTG', 2),
+  ('Häfele', 3),
+  ('OPO', 4),
+  ('ASAL', 5),
+  ('Speedmaster', 6),
+  ('Maier + Kaufmann', 7),
+  ('Carl Götz', 8),
+  ('Habisreutinger', 9),
+  ('Würth', 10)
+) as v(name, sort) where not exists (select 1 from public.lieferanten);
+insert into public.artikel (name, gruppe, einheit, sort)
+select v.name, v.gruppe, v.einheit, v.sort from (values
+  ('Spanplatte weiß 19 mm', 'Platten', 'm²', 1),
+  ('Spanplatte weiß 16 mm', 'Platten', 'm²', 2),
+  ('Spanplatte weiß 25 mm', 'Platten', 'm²', 3),
+  ('Spanplatte Dekor 19 mm', 'Platten', 'm²', 4),
+  ('Rückwand weiß 8 mm', 'Platten', 'm²', 5),
+  ('MDF roh 19 mm', 'Platten', 'm²', 6),
+  ('Multiplex Birke 18 mm', 'Platten', 'm²', 7),
+  ('Kante weiß ABS 1 mm', 'Kanten', 'm', 8),
+  ('Kante weiß ABS 2 mm', 'Kanten', 'm', 9),
+  ('Kante Dekor ABS 1 mm', 'Kanten', 'm', 10),
+  ('Topfband mit Dämpfung', 'Beschläge', 'Stück', 11),
+  ('Schubkastenauszug mit Dämpfung', 'Beschläge', 'Paar', 12),
+  ('Möbelgriff', 'Beschläge', 'Stück', 13),
+  ('Bodenträger', 'Beschläge', 'Stück', 14),
+  ('Sockelfuß verstellbar', 'Beschläge', 'Stück', 15),
+  ('Kleiderstange', 'Beschläge', 'm', 16),
+  ('Lack / Öl', 'Oberfläche', 'Liter', 17),
+  ('Kleinmaterial (Schrauben, Dübel, Leim)', 'Sonstiges', 'Stück', 18)
+) as v(name, gruppe, einheit, sort) where not exists (select 1 from public.artikel);

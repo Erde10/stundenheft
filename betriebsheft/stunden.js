@@ -105,7 +105,7 @@ function entryMin(e,pauses,nowMin){
  let m=b-a;
  for(const p of pauses){if(!p.on||!p.start)continue;const ps=toMin(p.start),pe=ps+(+p.min||0);m-=Math.max(0,Math.min(b,pe)-Math.max(a,ps))}
  m=Math.max(0,m);
- return Math.floor(m/15)*15; // nur volle Viertelstunden zählen
+ return m; // jede Minute zählt
 }
 function dayCalc(date){
  const d=dayObj(date),es=entriesOf(date);
@@ -188,7 +188,7 @@ function render(){
   $('running').innerHTML=`<div class="run"><div class="t">Läuft seit ${esc(r.start)} Uhr · ${esc(r.art)}${r.date!==today()?' · vom '+esc(r.date):''}</div>
   <div class="n">${esc(r.kunde||'Ohne Namen')}</div><div class="t">Auftr.-Nr. ${esc(r.kdnr||'–')} · Pos. ${esc(r.pos||'–')}</div>
   ${taskStr(r)?`<div class="t">${esc(taskStr(r))}</div>`:''}
-  <div class="clock">${fmtHM(dur)} h</div><div class="t">zählt bisher: ${fmtH(Math.floor(dur/15)*15)} Std. (volle Viertelstunden)</div>
+  <div class="clock">${fmtHM(dur)} h</div><div class="t">zählt minutengenau, Pausen werden abgezogen</div>
   <div class="row"><button id="rStop">Jetzt beenden</button><button class="ghost" id="rEdit">Bearbeiten</button></div></div>`;
   $('rStop').onclick=()=>{r.end=r.date===today()?hm(new Date()):'17:00';putEntry(r);toast('Auftrag beendet um '+r.end);render()};
   $('rEdit').onclick=()=>openSheet(r);
@@ -265,7 +265,7 @@ function reportText(date,c){
 const CSVHEAD='Datum;Mitarbeiter;Kunde;Auftragsnr;Position;Art;Von;Bis;Stunden;Tätigkeit';
 const csvQ=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
 const csvLine=(date,name,r)=>[date.split('-').reverse().join('.'),name,r.kunde,r.kdnr,r.pos,r.art,r.von,r.bis,String(r.std).replace('.',','),r.taet].map(csvQ).join(';');
-const rowsOf=c=>c.rows.map(({e,min})=>({id:e.id,kunde:e.kunde||'',kdnr:e.kdnr||'',pos:e.pos||'',art:e.art,von:e.start||'',bis:e.end||'',std:+(min/60).toFixed(2),taet:taskStr(e),...(e.aid?{aid:e.aid}:{})}));
+const rowsOf=c=>c.rows.map(({e,min})=>({id:e.id,kunde:e.kunde||'',kdnr:e.kdnr||'',pos:e.pos||'',art:e.art,von:e.start||'',bis:e.end||'',std:+(min/60).toFixed(2),min:Math.round(min),taet:taskStr(e),...(e.aid?{aid:e.aid}:{})}));
 function csvText(date,c){
  const L=[CSVHEAD];
  rowsOf(c).forEach(r=>L.push(csvLine(date,S.settings.name,r)));
@@ -378,7 +378,7 @@ let confirmKey=null;
 function confirmOnce(k){if(confirmKey===k){confirmKey=null;return true}confirmKey=k;
  const t=k==='end'?'„Bis“ liegt vor „Von“ (über Mitternacht?). Nochmal tippen zum Bestätigen.':'Kein Kundenname und keine Nummer. Nochmal „Weiter“, um trotzdem zu buchen.';
  if(k==='name'){$('qrMsg').className='msg err';$('qrMsg').textContent=t}else msgSheet(t);return false}
-function msgSheet(t){$('nowNote').textContent=t;$('nowNote').style.color='var(--brick2)';setTimeout(()=>$('nowNote').style.color='',2500)}
+function msgSheet(t){$('nowNote').textContent=t;$('nowNote').style.color='var(--akzent2)';setTimeout(()=>$('nowNote').style.color='',2500)}
 
 /* ---------- QR ---------- */
 function parseQR(txt){

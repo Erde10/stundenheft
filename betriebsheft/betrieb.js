@@ -20,7 +20,8 @@ const neueId=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-
 const chef=()=>myRole==='chef';
 
 /* ---------- Daten ---------- */
-let B={kunden:[],auftraege:[],betrieb:{}},bFehler='',bGeladen=false;
+const LEER=()=>({kunden:[],auftraege:[],betrieb:{},artikel:[],lieferanten:[]});
+let B=LEER(),bFehler='',bGeladen=false;
 let KD={}; // je Kunde: {belege,stunden,abschluss,fehler}
 const bKey=()=>'betriebsheft.'+me;
 const kundeVon=id=>B.kunden.find(k=>k.id===id);
@@ -30,10 +31,10 @@ const STAT={offen:'offen',fertig:'fertig',abgerechnet:'abgerechnet'};
 const statTag=a=>`<span class="badge ${a.status==='offen'?'':a.status==='fertig'?'chg':'ok'}">${STAT[a.status]}</span>`;
 const auftragName=a=>a.titel||'Position '+a.pos;
 
-function bSpeichern(){try{localStorage.setItem(bKey(),JSON.stringify({kunden:B.kunden,auftraege:B.auftraege}))}catch(e){}}
+function bSpeichern(){try{localStorage.setItem(bKey(),JSON.stringify({kunden:B.kunden,auftraege:B.auftraege,lieferanten:B.lieferanten}))}catch(e){}}
 function betriebLokal(){ // sofort nach dem Anmelden, auch ohne Netz
- B={kunden:[],auftraege:[],betrieb:{}};KD={};bGeladen=false;bFehler='';
- try{const o=JSON.parse(localStorage.getItem(bKey())||'null');if(o){B.kunden=o.kunden||[];B.auftraege=o.auftraege||[]}}catch(e){}
+ B=LEER();KD={};bGeladen=false;bFehler='';
+ try{const o=JSON.parse(localStorage.getItem(bKey())||'null');if(o){B.kunden=o.kunden||[];B.auftraege=o.auftraege||[];B.lieferanten=o.lieferanten||[]}}catch(e){}
 }
 async function betriebStart(){
  $('saetze').hidden=!chef();
@@ -42,18 +43,21 @@ async function betriebStart(){
 function betriebEnde(){
  // Kundendaten nicht auf dem Gerät liegen lassen
  for(const k of Object.keys(localStorage))if(k.startsWith('betriebsheft.'))localStorage.removeItem(k);
- B={kunden:[],auftraege:[],betrieb:{}};KD={};Q=[];bGeladen=false;$('bogen').hidden=true;$('saetze').hidden=true;
+ B=LEER();KD={};Q=[];bGeladen=false;$('bogen').hidden=true;$('saetze').hidden=true;
 }
 async function betriebLaden(){
  if(!sb||!me)return;const wer=me;
  try{
-  const[k,a,b]=await Promise.all([
+  const[k,a,ar,li,pr,b]=await Promise.all([
    fetchAll(()=>sb.from('kunden').select('*').order('nr',{ascending:false})),
    fetchAll(()=>sb.from('auftraege').select('*').order('created_at',{ascending:false}).order('id')),
+   fetchAll(()=>sb.from('artikel').select('*').order('sort').order('id')),fetchAll(()=>sb.from('lieferanten').select('*').order('sort').order('id')),
+   chef()?fetchAll(()=>sb.from('artikel_preise').select('*').order('artikel_id')):[],
    chef()?sb.from('betrieb').select('*').eq('id',1).maybeSingle():{data:null}]);
   if(wer!==me)return;
   if(b.error)throw b.error;
-  B={kunden:k,auftraege:a,betrieb:b.data||{}};bFehler='';bGeladen=true;bSpeichern();
+  const px=new Map(pr.map(p=>[p.artikel_id,p.preis]));
+  B={kunden:k,auftraege:a,betrieb:b.data||{},artikel:ar.map(x=>({...x,preis:px.get(x.id)??null})),lieferanten:li};bFehler='';bGeladen=true;bSpeichern();
   $('bWerk').value=geldEin(B.betrieb.satz_werkstatt);$('bMon').value=geldEin(B.betrieb.satz_montage);
  }catch(e){console.warn(e);bFehler=/PGRST20|42P01/.test(e.code||'')?'sql':navigator.onLine?'netz':''}
  zeichne();
@@ -65,14 +69,17 @@ async function ladeKunde(kid){
  try{
   if(chef())await flush();
   const ids=auftraegeVon(kid).filter(a=>a.status!=='offen').map(a=>a.id);
-  const[be,st,ab]=await Promise.all([
+  const[be,ma,mp,st,ab]=await Promise.all([
    fetchAll(()=>sb.from('belege').select('*').eq('kunde_id',kid).order('datum').order('id')),
+   fetchAll(()=>sb.from('material').select('*').eq('kunde_id',kid).order('datum').order('id')),
+   chef()?fetchAll(()=>sb.from('material_preise').select('*').eq('kunde_id',kid).order('material_id')):[],
    chef()?fetchAll(()=>sb.rpc('kunde_stunden',{kid}).order('date').order('user_id')):[],
    chef()&&ids.length?sb.from('abschluesse').select('*').in('auftrag_id',ids):{data:[]}]);
   if(wer!==me)return;
   if(ab.error)throw ab.error;
-  KD[kid]={belege:be,stunden:st,abschluss:Object.fromEntries(ab.data.map(x=>[x.auftrag_id,x.data]))};
- }catch(e){console.warn(e);KD[kid]={belege:[],stunden:[],abschluss:{},...KD[kid],fehler:true}}
+  const mpx=new Map(mp.map(p=>[p.material_id,p.preis]));
+  KD[kid]={belege:be,material:ma.map(m=>({...m,preis:mpx.get(m.id)??null})),stunden:st,abschluss:Object.fromEntries(ab.data.map(x=>[x.auftrag_id,x.data]))};
+ }catch(e){console.warn(e);KD[kid]={belege:[],material:[],stunden:[],abschluss:{},...KD[kid],fehler:true}}
  if(kundeDerSeite()===kid)zeichne();
 }
 function fehlerText(e){
@@ -115,8 +122,8 @@ function waehleFuerBuchung(id){
 
 /* ---------- Navigation (mit Zurück-Taste des Handys) ---------- */
 let route={v:'start',id:null,n:0};
-const HAUPT={start:'start',kunden:'kunden',kunde:'kunden',auftrag:'kunden',abschluss:'kunden',heute:'heute',bericht:'heute',chef:'chef',setup:'setup'};
-const KOPF={start:'Betriebsheft',kunden:'Kunden',kunde:'Kunde',auftrag:'Auftrag',abschluss:'Abschluss',heute:'Stundenheft',bericht:'Stundenheft',chef:'Chef',setup:'Optionen'};
+const HAUPT={start:'start',kunden:'kunden',kunde:'kunden',auftrag:'kunden',abschluss:'kunden',heute:'heute',bericht:'heute',chef:'chef',setup:'setup',preise:'setup'};
+const KOPF={start:'Betriebsheft',kunden:'Kunden',kunde:'Kunde',auftrag:'Auftrag',abschluss:'Abschluss',heute:'Stundenheft',bericht:'Stundenheft',chef:'Chef',setup:'Optionen',preise:'Preisliste'};
 function show(v,id=null){
  const neu=v!==route.v||id!==route.id;
  if(v==='start'&&!neu)history.replaceState(route,'');
@@ -131,7 +138,7 @@ function zeige(){
  document.querySelectorAll('#reiter button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===v));
  $('reiter').hidden=HAUPT[v]!=='heute';
  $('stdKopf').hidden=!['heute','bericht','chef'].includes(v);
- $('back').hidden=!['kunde','auftrag','abschluss'].includes(v);
+ $('back').hidden=!['kunde','auftrag','abschluss','preise'].includes(v);
  $('kopf').textContent=KOPF[v];
  $('stdKopf').classList.toggle('nurDatum',v==='chef');
  if(v==='chef'){renderChef();loadChef()}else if(v==='heute'||v==='bericht')render();
@@ -140,7 +147,7 @@ function zeige(){
 function zurueck(){
  if(route.n>0){history.back();return}
  const a=auftragVon(route.id);
- route.v==='abschluss'?show('auftrag',route.id):route.v==='auftrag'&&a?show('kunde',a.kunde_id):show('kunden');
+ route.v==='preise'?show('setup'):route.v==='abschluss'?show('auftrag',route.id):route.v==='auftrag'&&a?show('kunde',a.kunde_id):show('kunden');
 }
 addEventListener('popstate',ev=>{
  if(!me)return;
@@ -154,7 +161,7 @@ $('back').onclick=zurueck;
 document.querySelectorAll('nav.bottom button,#reiter button').forEach(b=>b.onclick=()=>show(b.dataset.v));
 function zeichne(){
  if(!me)return;
- ({start:renderStart,kunden:renderKunden,kunde:renderKunde,auftrag:renderAuftrag,abschluss:renderAbschluss})[route.v]?.();
+ ({start:renderStart,kunden:renderKunden,kunde:renderKunde,auftrag:renderAuftrag,abschluss:renderAbschluss,preise:renderPreise})[route.v]?.();
 }
 // Alle Knöpfe in den neuen Ansichten laufen über data-go / data-tu
 document.addEventListener('click',ev=>{
@@ -235,7 +242,7 @@ $('v-kunde').addEventListener('change',async ev=>{
 function stundenVon(kid){
  const as=auftraegeVon(kid);
  return(KD[kid]?.stunden||[]).map(x=>{const r=x.r;
-  const z={uid:x.user_id,wer:x.name,date:x.date,gesendet:x.gesendet,id:r.id,art:r.art||'',pos:r.pos||'',taet:r.taet||'',min:x.gesendet?(+r.std||0)*60:null,auftrag:passt(r,as)};
+  const z={uid:x.user_id,wer:x.name,date:x.date,gesendet:x.gesendet,id:r.id,art:r.art||'',pos:r.pos||'',taet:r.taet||'',min:x.gesendet?(r.min!=null?+r.min:(+r.std||0)*60):null,auftrag:passt(r,as)};
   if(!x.gesendet&&x.user_id===me){const e=S.entries[r.id],t=e&&dayCalc(x.date).rows.find(t=>t.e.id===r.id);
    if(t){z.taet=taskStr(e);z.laeuft=!!(e.start&&!e.end&&e.hours==null);if(!z.laeuft)z.min=t.min}}
   return z});
@@ -253,20 +260,22 @@ function auswertung(a){
  const satz=a.status!=='offen'&&ab?.saetze||{werk:B.betrieb.satz_werkstatt,mon:B.betrieb.satz_montage};
  const geldFuer=(min,s)=>s==null?null:cent(min/60*s);
  const eWerk=geldFuer(werk,satz.werk),eMon=geldFuer(mon,satz.mon);
- const belege=belegeVon(a.kunde_id,a.id),material=cent(belege.reduce((s,b)=>s+(+b.betrag||0),0));
+ const belege=belegeVon(a.kunde_id,a.id),sBeleg=cent(belege.reduce((s,b)=>s+(+b.betrag||0),0));
+ const mat=materialVon(a),sMat=cent(mat.reduce((s,m)=>s+(mSumme(m)||0),0)),material=cent(sBeleg+sMat);
  const vollst=(eWerk!=null||!werk)&&(eMon!=null||!mon);
  const fehlt=[];
  const wer=[...new Set(z.filter(x=>x.min==null&&!x.laeuft).map(x=>`${x.wer} ${dDe(x.date).slice(0,6)}`))];
  if(z.some(x=>x.laeuft))fehlt.push('Auf diesem Auftrag läuft gerade noch deine Zeit – erst im Stundenheft beenden.');
  if(wer.length)fehlt.push(`Nicht mitgezählt, weil der Tag noch nicht an den Chef gesendet wurde: ${wer.join(', ')}`);
  const oB=belege.filter(b=>b.betrag==null).length;if(oB)fehlt.push(`${oB} Rechnung(en) ohne Betrag`);
+ const oP=mat.filter(m=>m.preis==null).length;if(oP)fehlt.push(`${oP} Material-Eintrag/Einträge ohne Preis – im Auftrag antippen und Preis eintragen`);
  if(belege.some(b=>b.wartet))fehlt.push('Mindestens eine Rechnung ist noch nicht hochgeladen.');
  const lose=alle.filter(x=>!x.auftrag).length;if(lose)fehlt.push(`${lose} Buchung(en) auf diesen Kunden ohne passende Position – beim Kunden zuordnen`);
  const oA=belegeVon(a.kunde_id,null).length;if(oA)fehlt.push(`${oA} Rechnung(en) liegen beim Kunden ohne Auftrag`);
  if(a.status!=='offen'&&ab&&(Math.round(ab.werk)!==Math.round(werk)||Math.round(ab.mon)!==Math.round(mon)||cent(ab.material)!==material))
   fehlt.push(`Seit dem Beenden hat sich etwas geändert (damals: Werkstatt ${fmtH(ab.werk)} Std., Montage ${fmtH(ab.mon)} Std., Material ${eur(ab.material)})`);
  const tage=zeilen.map(x=>x.date).sort();
- return{zeilen:zeilen.sort((x,y)=>x.date.localeCompare(y.date)||x.wer.localeCompare(y.wer)),werk,mon,satz,eWerk,eMon,belege,material,fehlt,vollst,arbeit:cent((eWerk||0)+(eMon||0)),
+ return{zeilen:zeilen.sort((x,y)=>x.date.localeCompare(y.date)||x.wer.localeCompare(y.wer)),werk,mon,satz,eWerk,eMon,belege,sBeleg,mat,sMat,material,fehlt,vollst,arbeit:cent((eWerk||0)+(eMon||0)),
   gesamt:cent((eWerk||0)+(eMon||0)+material),von:tage[0],bis:tage[tage.length-1]};
 }
 function renderAuftrag(){
@@ -276,8 +285,9 @@ function renderAuftrag(){
  el.innerHTML=`${ladeFehler(k.id)}<div class="visit"><button class="nr link" data-go="kunde|${esc(k.id)}">${esc(k.name)} ›</button><div class="gross">${esc(auftragName(a))}</div>
   <div>${esc(k.nr)} · Pos. ${esc(a.pos)} ${statTag(a)}${a.fertig_am?` seit ${dDe(a.fertig_am)}`:''}</div>${a.beschreibung?`<div class="bem">${esc(a.beschreibung)}</div>`:''}
   <div class="btns"><button class="btn" data-tu="auftragBearb" data-id="${esc(a.id)}">Bearbeiten</button></div></div>
- ${offen?`<div class="actions gleich"><button class="big scan" data-tu="buchen" data-id="${esc(a.id)}">Stunden buchen</button><button class="big hand" data-tu="belegAuftrag" data-id="${esc(a.id)}">Rechnung ablegen</button></div>`:''}
- <h2>${chef()?'Stunden':'Meine Stunden'}</h2><div class="konto"><div><b>${chef()&&!x?'…':fmtH(m.Werkstatt)}</b><span>Std. Werkstatt</span></div><div><b>${chef()&&!x?'…':fmtH(m.Montage)}</b><span>Std. Montage</span></div></div>
+ ${offen?`<div class="actions gleich"><button class="big scan" data-tu="buchen" data-id="${esc(a.id)}">Stunden buchen</button><button class="big hand" data-tu="belegAuftrag" data-id="${esc(a.id)}">Rechnung ablegen</button></div><button class="big hand breit" data-tu="matNeu" data-id="${esc(a.id)}">Material eintragen</button>`:''}
+ <h2>${chef()?'Stunden':'Meine Stunden'}</h2><div class="konto"><div><b>${chef()&&!x?'…':fmtH(m.Werkstatt)}</b><span>Std. Werkstatt${zeit(m.Werkstatt)}</span></div><div><b>${chef()&&!x?'…':fmtH(m.Montage)}</b><span>Std. Montage${zeit(m.Montage)}</span></div></div>
+ <h2>${chef()?'Material':'Mein Material'}</h2><div class="list">${materialVon(a).map(matKarte).join('')||(KD[k.id]?'<div class="empty">Noch kein Material eingetragen.</div>':'<p class="note">Lade…</p>')}</div>
  <h2>${chef()?'Rechnungen':'Meine Rechnungen'}</h2><div class="list">${belegListe(belegeVon(k.id,a.id),k.id)}</div>
  ${chef()&&!offen?`<div class="btns"><button class="btn" data-tu="belegAuftrag" data-id="${esc(a.id)}">Rechnung nachreichen</button></div>`:''}
  ${chef()?`<button class="gross-btn" data-go="abschluss|${esc(a.id)}">${offen?'Auftrag beenden – Kosten ansehen':'Abschluss ansehen'}</button>`:''}`;
@@ -297,9 +307,10 @@ function renderAbschluss(){
    ${zeile('Werkstatt',x.werk,x.satz.werk,x.eWerk)}${zeile('Montage',x.mon,x.satz.mon,x.eMon)}</tbody>
    <tfoot><tr><td class="fest">Zusammen</td><td class="n">${fmtH(x.werk+x.mon)}</td><td></td><td class="n">${x.vollst?eur(x.arbeit):'–'}</td></tr></tfoot></table>
   ${x.vollst?'':'<p class="note nodruck">Kein Stundensatz hinterlegt – unter <b>Optionen</b> eintragen, dann werden die Stunden in Euro gerechnet.</p>'}
-  <h3>Material / Rechnungen</h3>${x.belege.length?`<table><thead><tr><th>Datum</th><th>Lieferant</th><th class="n">Netto</th></tr></thead><tbody>
+  ${x.mat.length?`<h3>Material aus der Preisliste</h3><table><thead><tr><th>Material</th><th class="n">Menge</th><th class="n">Preis</th><th class="n">Netto</th></tr></thead><tbody>${matGruppen(x.mat).map(m=>`<tr><td>${esc(m.name)}</td><td class="n">${mZahl(m.menge)} ${esc(m.einheit)}</td><td class="n">${m.preis==null?'fehlt':eur(+m.preis)}</td><td class="n">${m.preis==null?'–':eur(m.summe)}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="3">Zusammen</td><td class="n">${eur(x.sMat)}</td></tr></tfoot></table>`:''}
+  <h3>Rechnungen von Lieferanten</h3>${x.belege.length?`<table><thead><tr><th>Datum</th><th>Lieferant</th><th class="n">Netto</th></tr></thead><tbody>
    ${x.belege.map(b=>`<tr><td class="fest">${dDe(b.datum)}</td><td>${esc(b.lieferant||'Rechnung')}${b.nr?`<div class="m">Nr. ${esc(b.nr)}</div>`:''}${b.bemerkung?`<div class="m">${esc(b.bemerkung)}</div>`:''}</td><td class="n">${b.betrag==null?'fehlt':eur(+b.betrag)}</td></tr>`).join('')}</tbody>
-   <tfoot><tr><td colspan="2">Zusammen</td><td class="n">${eur(x.material)}</td></tr></tfoot></table>`:'<p class="note">Keine Rechnungen abgelegt.</p>'}
+   <tfoot><tr><td colspan="2">Zusammen</td><td class="n">${eur(x.sBeleg)}</td></tr></tfoot></table>`:'<p class="note">Keine Rechnungen abgelegt.</p>'}
   <div class="summe"><span>${x.vollst?'Gesamt netto':'Material netto (ohne Arbeitszeit)'}</span><b>${eur(x.vollst?x.gesamt:x.material)}</b></div>
   <h3>Stundennachweis</h3>${x.zeilen.length?`<table><thead><tr><th>Datum</th><th>Wer / was</th><th>Art</th><th class="n">Std.</th></tr></thead><tbody>${x.zeilen.map(z=>`<tr><td class="fest">${dDe(z.date)}</td><td>${esc(z.wer)}${z.taet?`<div class="m">${esc(z.taet)}</div>`:''}</td><td class="fest">${esc(z.art)}</td><td class="n">${fmtH(z.min)}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Noch keine Stunden gebucht.</p>'}
  </div>
@@ -311,7 +322,8 @@ function abschlussText(a){
  const k=kundeVon(a.kunde_id),x=auswertung(a),z=(t,min,s,e)=>`${t}: ${fmtH(min)} Std.${s==null?'':` × ${eur(+s)} = ${eur(e)}`}`;
  return[`${k.name}`,k.strasse,`${k.plz} ${k.ort}`.trim(),`Kundennr. ${k.nr}, Position ${a.pos}`,auftragName(a),'',
   'ARBEITSZEIT',z('Werkstattarbeit',x.werk,x.satz.werk,x.eWerk),z('Montagearbeit',x.mon,x.satz.mon,x.eMon),'',
-  'MATERIAL (netto)',...(x.belege.length?x.belege.map(b=>`${dDe(b.datum)} ${b.lieferant||'Rechnung'}${b.nr?' Nr. '+b.nr:''}: ${b.betrag==null?'Betrag fehlt':eur(+b.betrag)}`):['keine']),`Material zusammen: ${eur(x.material)}`,'',
+  ...(x.mat.length?['MATERIAL AUS DER PREISLISTE (netto)',...matGruppen(x.mat).map(m=>`${m.name}: ${mZahl(m.menge)} ${m.einheit}${m.preis==null?', Preis fehlt':` × ${eur(+m.preis)} = ${eur(m.summe)}`}`),'']:[]),
+  'RECHNUNGEN VON LIEFERANTEN (netto)',...(x.belege.length?x.belege.map(b=>`${dDe(b.datum)} ${b.lieferant||'Rechnung'}${b.nr?' Nr. '+b.nr:''}: ${b.betrag==null?'Betrag fehlt':eur(+b.betrag)}`):['keine']),`Material zusammen: ${eur(x.material)}`,'',
   ...(x.vollst?[`GESAMT NETTO: ${eur(x.gesamt)}`]:[])].filter((l,i)=>l||i>4).join('\n');
 }
 
@@ -370,11 +382,11 @@ function auftragBogen(kid,a){
   bogenZu();toast('Gespeichert');a?zeichne():show('auftrag',id);
  });
  zweimal('bogenDel',async()=>{online();
-  if(auswertungLeer(a))gut(await sb.from('auftraege').delete().eq('id',id));else throw eigen('Auf diesen Auftrag sind schon Stunden oder Rechnungen gebucht.');
+  if(auswertungLeer(a))gut(await sb.from('auftraege').delete().eq('id',id));else throw eigen('Auf diesen Auftrag sind schon Stunden, Material oder Rechnungen gebucht.');
   B.auftraege=B.auftraege.filter(x=>x.id!==id);bSpeichern();bogenZu();toast('Auftrag gelöscht');show('kunde',kid)});
 }
 const auswertungLeer=a=>{const kd=KD[a.kunde_id];if(!kd||kd.fehler)throw eigen('Erst laden lassen, dann nochmal versuchen.');
- return!stundenVon(a.kunde_id).some(z=>z.auftrag?.id===a.id)&&!belegeVon(a.kunde_id,a.id).length};
+ return!stundenVon(a.kunde_id).some(z=>z.auftrag?.id===a.id)&&!belegeVon(a.kunde_id,a.id).length&&!materialVon(a).length};
 
 /* ---------- Rechnungen: Warteschlange (funktioniert auch ohne Netz) ---------- */
 let Q=[],qLaeuft=false; // {id,uid,row,seiten:[{pfad,typ,blob,hoch}],fehler}
@@ -421,7 +433,7 @@ async function alsSeite(f){
 }
 const auftragOptionen=(kid,sel)=>`<option value="">Nur beim Kunden (ohne Auftrag)</option>`+auftraegeVon(kid).filter(a=>a.status==='offen'||a.id===sel||chef()).map(a=>`<option value="${esc(a.id)}" ${a.id===sel?'selected':''}>Pos. ${esc(a.pos)} ${esc(a.titel)}</option>`).join('');
 const belegFelder=(kid,b)=>`<div class="f"><label for="rAuf">Gehört zu</label><select id="rAuf">${auftragOptionen(kid,b.auftrag_id)}</select></div>
- ${feld('rLief','Lieferant',b.lieferant,'list="rLL"')}<datalist id="rLL">${[...new Set(Object.values(KD).flatMap(d=>d.belege.map(x=>x.lieferant)).filter(Boolean))].map(l=>`<option value="${esc(l)}">`).join('')}</datalist>
+ <div class="f"><label for="rLief">Lieferant</label><div class="chips klein" style="margin:0 0 4px">${B.lieferanten.map(l=>`<button type="button" data-tu="liefWahl" data-id="${esc(l.name)}" aria-pressed="${l.name===b.lieferant}">${esc(l.name)}</button>`).join('')}</div><input id="rLief" value="${esc(b.lieferant??'')}" autocomplete="off" placeholder="oder anderen eintippen"></div>
  <div class="two">${feld('rBetrag','Betrag netto (€)',geldEin(b.betrag),'inputmode="decimal" placeholder="z. B. 249,90"')}${feld('rDatum','Rechnungsdatum',b.datum,'type="date"')}</div>
  ${feld('rNr','Rechnungsnummer (optional)',b.nr)}${feld('rBem','Bemerkung (optional)',b.bemerkung)}`;
 function belegWerte(){
@@ -485,6 +497,116 @@ function belegBearbeiten(b){
   const kd=KD[b.kunde_id];kd.belege=kd.belege.map(x=>x.id===b.id?neu:x);bogenZu();toast('Gespeichert');zeichne()});
 }
 
+/* ---------- Material aus der Preisliste ---------- */
+const EINHEIT=['m²','m','Stück','Paar','kg','Liter'],GRUPPE=['Platten','Kanten','Beschläge','Oberfläche','Sonstiges'];
+const zeit=m=>m?` · ${Math.floor(Math.round(m)/60)} Std. ${Math.round(m)%60} Min.`:'';
+const mZahl=n=>(+n).toLocaleString('de-DE',{maximumFractionDigits:3});
+const mSumme=m=>m.preis==null?null:cent(m.menge*m.preis);
+const materialVon=a=>(KD[a.kunde_id]?.material||[]).filter(m=>m.auftrag_id===a.id);
+const matKarte=m=>`<button class="card" data-tu="matZeigen" data-id="${esc(m.id)}"><div><div class="k">${esc(m.name)}</div><div class="m">${mZahl(m.menge)} ${esc(m.einheit)}${chef()&&m.preis!=null?' × '+eur(+m.preis):''} · ${dDe(m.datum)}</div></div>${chef()?`<div class="h klein">${m.preis==null?'<span class="badge chg">Preis fehlt</span>':eur(mSumme(m))}</div>`:''}</button>`;
+/** Gleiches Material zum gleichen Preis zusammenfassen; die Summe bleibt die Summe der Einzelbeträge */
+function matGruppen(l){const g=new Map();for(const m of l){const k=JSON.stringify([m.name,m.einheit,m.preis]),x=g.get(k)||{...m,menge:0,summe:0};x.menge+=+m.menge;x.summe=cent(x.summe+(mSumme(m)||0));g.set(k,x)}return[...g.values()]}
+function menge(s){s=String(s??'').trim().replace(',','.');const n=/^\d+(\.\d+)?$/.test(s)?Math.round(+s*1000)/1000:NaN;return n>0&&n<1e6?n:NaN}
+const optionen=(l,sel)=>l.map(e=>`<option ${e===sel?'selected':''}>${esc(e)}</option>`).join('');
+const artikelGruppen=()=>[...new Set([...GRUPPE,...B.artikel.map(a=>a.gruppe)])].map(g=>[g,B.artikel.filter(a=>a.gruppe===g)]).filter(([,l])=>l.length);
+
+/* Geführt: 1. Material antippen  2. Mengen  3. Prüfen und speichern */
+function matBogen(a){
+ let s=0,wahl=[],q='',letzte='';const k=kundeVon(a.kunde_id);
+ const kopf=t=>`<div class="steps">${[0,1,2].map(i=>`<i class="${i<=s?'on':''}"></i>`).join('')}</div><p class="stepq">Schritt ${s+1} von 3 · ${t}</p>`;
+ const fuss=w=>`<div class="msg err" id="bogenM" hidden></div><div class="wiz"><button class="btn" id="mZur">${s?'Zurück':'Abbrechen'}</button><button class="btn pri" id="bogenOk">${w}</button></div>`;
+ const liste=()=>{const w=q.toLowerCase().split(/\s+/).filter(Boolean);
+  $('mListe').innerHTML=artikelGruppen().map(([g,l])=>{const t=l.filter(x=>w.every(y=>(x.name+' '+g).toLowerCase().includes(y)));
+   return t.length?`<h4>${esc(g)}</h4>`+t.map(x=>`<button type="button" class="artikel" data-art="${esc(x.id)}" aria-pressed="${wahl.some(z=>z.artikel_id===x.id)}"><i></i><b>${esc(x.name)}</b><span>${chef()&&x.preis!=null?eur(+x.preis)+' / ':'je '}${esc(x.einheit)}</span></button>`).join(''):''}).join('')||'<p class="note">Nichts gefunden – unten als anderes Material hinzufügen.</p>';
+  $('bogenOk').textContent=wahl.length?`Weiter (${wahl.length})`:'Weiter'};
+ const mengenLesen=()=>wahl.forEach((z,i)=>{z.mText=$('mm'+i).value;if($('mp'+i))z.pText=$('mp'+i).value});
+ function zeig(){
+  if(s===0){
+   bogen('Material eintragen',`${kopf('Was wurde gebraucht?')}<p class="note" style="margin:-4px 0 10px">${esc(k.name)} · ${esc(auftragName(a))}. Du kannst mehrere antippen.</p>
+   <div class="f"><label for="mSuche">Material suchen</label><input id="mSuche" type="search" value="${esc(q)}" placeholder="z. B. Spanplatte weiß" autocomplete="off"></div><div class="katalog" id="mListe"></div>
+   ${wahl.filter(z=>!z.artikel_id).map(z=>`<div class="msg" style="margin-bottom:8px">Zusätzlich: ${esc(z.name)} (${esc(z.einheit)})</div>`).join('')}
+   <details><summary>Anderes Material, das nicht in der Liste steht</summary><div class="two">${feld('mName','Bezeichnung','')}<div class="f"><label for="mEin">Einheit</label><select id="mEin">${optionen(EINHEIT)}</select></div></div><button type="button" class="btn" id="mDazu">Hinzufügen</button></details>${fuss('Weiter')}`);
+   liste();$('mSuche').oninput=()=>{q=$('mSuche').value;liste()};
+   $('mListe').onclick=ev=>{const b=ev.target.closest('[data-art]');if(!b)return;const id=b.dataset.art,x=B.artikel.find(y=>y.id===id);
+    wahl=wahl.some(z=>z.artikel_id===id)?wahl.filter(z=>z.artikel_id!==id):[...wahl,{id:neueId(),artikel_id:id,name:x.name,einheit:x.einheit,pText:geldEin(x.preis)}];
+    b.setAttribute('aria-pressed',wahl.some(z=>z.artikel_id===id));$('bogenOk').textContent=wahl.length?`Weiter (${wahl.length})`:'Weiter'};
+   $('mDazu').onclick=()=>{const n=$('mName').value.trim();if(!n){bogenMsg('Bitte eine Bezeichnung eintragen.');return}wahl.push({id:neueId(),artikel_id:null,name:n,einheit:$('mEin').value,pText:''});zeig()};
+   beiOk(async()=>{if($('mName').value.trim())throw eigen('Bei „Anderes Material“ noch auf Hinzufügen tippen.');if(!wahl.length)throw eigen('Bitte mindestens ein Material antippen.');s=1;zeig()});
+  }else if(s===1){
+   bogen('Material eintragen',kopf('Wie viel davon?')+wahl.map((z,i)=>`<div class="mzeile"><div class="kopf"><b>${esc(z.name)}</b><span class="note" style="margin:0" id="ms${i}"></span></div><div class="${chef()?'two':''}">${feld('mm'+i,`Menge in ${esc(z.einheit)}`,z.mText??'','inputmode="decimal" placeholder="z. B. 12,5"')}${chef()?feld('mp'+i,`Preis netto je ${esc(z.einheit)}`,z.pText,'inputmode="decimal"'):''}</div></div>`).join('')+fuss('Weiter'));
+   const sum=()=>{if(chef())wahl.forEach((z,i)=>{const m=menge($('mm'+i).value),p=geld($('mp'+i).value);$('ms'+i).textContent=m>0&&p!=null&&!Number.isNaN(p)?eur(cent(m*p)):''})};
+   $('bogenI').oninput=sum;sum();
+   beiOk(async()=>{mengenLesen();for(const z of wahl){z.menge=menge(z.mText);if(Number.isNaN(z.menge))throw eigen(`Bitte bei „${z.name}“ eine Menge eintragen, z. B. 12,5.`);
+    if(chef()){z.preis=geld(z.pText);if(Number.isNaN(z.preis)||z.preis<0||z.preis>=1e6)throw eigen(`Den Preis bei „${z.name}“ kann ich nicht lesen.`)}}s=2;zeig()});
+  }else{
+   const ges=wahl.reduce((x,z)=>x+(mSumme(z)||0),0),ohne=wahl.filter(z=>z.preis==null).length;$('bogenI').oninput=null;
+   bogen('Material eintragen',`${kopf('Stimmt alles?')}<p class="note" style="margin:-4px 0 10px">${esc(k.name)} · ${esc(k.nr)} · Pos. ${esc(a.pos)} ${esc(a.titel)}</p>${wahl.map(z=>`<div class="mzeile"><div class="kopf"><b>${esc(z.name)}</b><b>${chef()?z.preis==null?'Preis fehlt':eur(mSumme(z)):''}</b></div><div class="note" style="margin:0">${mZahl(z.menge)} ${esc(z.einheit)}${chef()&&z.preis!=null?' × '+eur(z.preis):''}</div></div>`).join('')}
+    ${chef()?`<div class="summe" style="margin:0 0 12px"><span>Material netto</span><b>${eur(cent(ges))}</b></div>${ohne?`<p class="note" style="margin-bottom:12px">${ohne} ohne Preis – kannst du später nachtragen.</p>`:''}`:''}
+    <p class="note" style="margin:0 0 12px">Nur eintragen, was nicht schon als Rechnung bei diesem Auftrag liegt – sonst zählt es doppelt.</p>${fuss('Speichern')}`);
+   beiOk(async()=>{online();
+    const r=await sb.rpc('material_buchen',{auftrag:a.id,tag:today(),zeilen:wahl.map(z=>({id:z.id,artikel_id:z.artikel_id,name:z.name,einheit:z.einheit,menge:z.menge,...(chef()?{preis:z.preis}:{})}))});
+    if(r.error)throw r.error;bogenZu();toast('Material eingetragen');if(route.v!=='auftrag'||route.id!==a.id)show('auftrag',a.id);await ladeKunde(a.kunde_id)});
+  }
+  if(s!==1)$('bogenI').oninput=null;
+  $('mZur').onclick=()=>{if(!s){bogenZu();return}if(s===1)mengenLesen();s--;zeig()};
+ }
+ zeig();
+}
+function matBearbeiten(id){
+ const m=Object.values(KD).flatMap(d=>d.material||[]).find(x=>x.id===id);if(!m)return;const a=auftragVon(m.auftrag_id);
+ if(!chef()&&a?.status!=='offen'){toast('Der Auftrag ist beendet');return}
+ bogen(m.name,`<div class="${chef()?'two':''}">${feld('mmE',`Menge in ${esc(m.einheit)}`,String(m.menge).replace('.',','),'inputmode="decimal"')}${chef()?feld('mpE',`Preis netto je ${esc(m.einheit)}`,geldEin(m.preis),'inputmode="decimal"'):''}</div>${knoepfe('Material löschen')}`);
+ beiOk(async()=>{const n=menge($('mmE').value),p=chef()?geld($('mpE').value):null;if(Number.isNaN(n))throw eigen('Bitte eine Menge eintragen, z. B. 12,5.');
+  if(Number.isNaN(p)||p<0||p>=1e6)throw eigen('Den Preis kann ich nicht lesen – z. B. 14,90 eintragen.');online();
+  gut(await sb.from('material').update({menge:n}).eq('id',id).select().single());
+  if(chef())gut(await sb.from('material_preise').upsert({material_id:id,kunde_id:m.kunde_id,preis:p},{onConflict:'material_id'}));
+  bogenZu();toast('Gespeichert');await ladeKunde(m.kunde_id)});
+ zweimal('bogenDel',async()=>{online();if(!gut(await sb.from('material').delete().eq('id',id).select('id')).length)throw eigen('Dafür fehlt die Berechtigung.');bogenZu();toast('Material gelöscht');await ladeKunde(m.kunde_id)});
+}
+
+/* ---------- Preisliste und Lieferanten (Chef) ---------- */
+function renderPreise(){
+ const el=$('v-preise');if(!chef()){el.innerHTML='<div class="empty">Nicht verfügbar.</div>';return}
+ if(el.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return; // nicht beim Tippen neu aufbauen
+ el.innerHTML=`${hinweis()}<p class="note" style="margin:0 0 4px">Preise netto je Einheit. Sie gelten für neue Einträge, schon eingetragenes Material behält seinen Preis.</p>
+ ${artikelGruppen().map(([g,l])=>`<h2>${esc(g)}</h2><div class="visit" style="gap:0">${l.map(x=>`<div class="pzeile"><div><b>${esc(x.name)}</b><small>€ je ${esc(x.einheit)}</small></div><input data-preis="${esc(x.id)}" value="${geldEin(x.preis)}" inputmode="decimal" placeholder="–" aria-label="Preis ${esc(x.name)}"><button data-tu="artWeg" data-id="${esc(x.id)}" aria-label="${esc(x.name)} löschen">×</button></div>`).join('')}</div>`).join('')}
+ <button class="gross-btn" data-tu="artNeu">+ Neues Material</button>
+ <h2>Lieferanten</h2><p class="note" style="margin:-4px 0 10px">Diese Auswahl erscheint beim Rechnung ablegen.</p>
+ ${B.lieferanten.map(l=>`<div class="presetrow"><div class="card" style="flex:1"><b>${esc(l.name)}</b></div><button data-tu="liefWeg" data-id="${esc(l.id)}" aria-label="${esc(l.name)} löschen">×</button></div>`).join('')}
+ <div class="presetrow"><input id="lNeu" placeholder="Neuer Lieferant" aria-label="Neuer Lieferant" autocomplete="off"><button data-tu="liefNeu" aria-label="Hinzufügen">+</button></div>`;
+}
+$('v-preise').addEventListener('change',async ev=>{
+ const i=ev.target.closest('[data-preis]');if(!i)return;const x=B.artikel.find(y=>y.id===i.dataset.preis),p=geld(i.value);
+ if(Number.isNaN(p)||p<0||p>=1e6){toast('Bitte einen Preis eintragen, z. B. 14,90');i.value=geldEin(x.preis);return}
+ try{online();gut(await sb.from('artikel_preise').upsert({artikel_id:x.id,preis:p},{onConflict:'artikel_id'}));x.preis=p;toast('Preis gespeichert')}catch(e){toast(e.eigen||fehlerText(e))}
+ i.value=geldEin(x.preis);
+});
+function artikelBogen(){
+ const id=neueId();
+ bogen('Neues Material',`${feld('nName','Bezeichnung','','placeholder="z. B. Spanplatte weiß 19 mm"')}<div class="two"><div class="f"><label for="nGr">Gruppe</label><select id="nGr">${optionen(GRUPPE)}</select></div><div class="f"><label for="nEin">Einheit</label><select id="nEin">${optionen(EINHEIT)}</select></div></div>${feld('nPreis','Preis netto je Einheit (€)','','inputmode="decimal"')}${knoepfe()}`);
+ beiOk(async()=>{const name=$('nName').value.trim(),p=geld($('nPreis').value);if(!name)throw eigen('Bitte eine Bezeichnung eintragen.');if(Number.isNaN(p)||p<0||p>=1e6)throw eigen('Den Preis kann ich nicht lesen – z. B. 14,90 eintragen.');online();
+  const z={id,name,gruppe:$('nGr').value,einheit:$('nEin').value,sort:Math.max(0,...B.artikel.map(x=>x.sort))+1};
+  gut(await sb.from('artikel').upsert(z).select().single());gut(await sb.from('artikel_preise').upsert({artikel_id:id,preis:p},{onConflict:'artikel_id'}));
+  B.artikel.push({...z,preis:p});bogenZu();toast('Material angelegt');zeichne()});
+}
+async function artikelWeg(id){
+ const x=B.artikel.find(y=>y.id===id);
+ try{online();gut(await sb.from('artikel').delete().eq('id',id));B.artikel=B.artikel.filter(y=>y.id!==id);zeichne();
+  toast('Gelöscht',async()=>{try{const{preis,...z}=x;gut(await sb.from('artikel').upsert(z).select().single());gut(await sb.from('artikel_preise').upsert({artikel_id:id,preis},{onConflict:'artikel_id'}));B.artikel.push(x);B.artikel.sort((a,b)=>a.sort-b.sort);zeichne()}catch(e){toast(fehlerText(e))}})}
+ catch(e){toast(e.eigen||fehlerText(e))}
+}
+async function liefNeu(){
+ const name=$('lNeu').value.trim();if(!name)return;
+ if(B.lieferanten.some(l=>l.name.toLowerCase()===name.toLowerCase())){toast('Gibt es schon');return}
+ try{online();const z=gut(await sb.from('lieferanten').insert({id:neueId(),name,sort:Math.max(0,...B.lieferanten.map(l=>l.sort))+1}).select().single());B.lieferanten.push(z);$('lNeu').blur();zeichne();toast('Lieferant angelegt')}catch(e){toast(e.eigen||fehlerText(e))}
+}
+async function liefWeg(id){
+ const x=B.lieferanten.find(l=>l.id===id);
+ try{online();gut(await sb.from('lieferanten').delete().eq('id',id));B.lieferanten=B.lieferanten.filter(l=>l.id!==id);zeichne();
+  toast('Gelöscht',async()=>{try{gut(await sb.from('lieferanten').insert(x).select().single());B.lieferanten.push(x);B.lieferanten.sort((a,b)=>a.sort-b.sort);zeichne()}catch(e){toast(fehlerText(e))}})}
+ catch(e){toast(e.eigen||fehlerText(e))}
+}
+
 /* ---------- Knöpfe ---------- */
 async function setStatus(id,status){
  online();const z={status,fertig_am:status==='offen'?null:auftragVon(id).fertig_am||today()};
@@ -492,6 +614,8 @@ async function setStatus(id,status){
 }
 const mitToast=fn=>async(id,b)=>{b.disabled=true;try{await fn(id)}catch(e){console.warn(e);toast(e.eigen||fehlerText(e))}b.disabled=false};
 const TU={
+ liefWahl:(n,b)=>{$('rLief').value=n;b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))},
+ matNeu:id=>matBogen(auftragVon(id)),matZeigen:id=>matBearbeiten(id),artNeu:()=>artikelBogen(),artWeg:artikelWeg,liefNeu,liefWeg,
  zu:bogenZu,neuLaden:()=>ladeKunde(kundeDerSeite()),drucken:()=>{if(DEMO)toast('In der Vorschau kann Drucken gesperrt sein – in der fertigen App geht es');window.print()},
  stunden:()=>{cur=today();show('heute')},
  kundeNeu:()=>kundeBogen(),kundeBearb:id=>kundeBogen(kundeVon(id)),

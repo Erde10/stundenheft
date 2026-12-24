@@ -24,7 +24,8 @@ alten Stundenheft, kann das Handy beide Apps beim Installieren verwechseln.
 
 ## 3. Loslegen
 1. **Der Chef zuerst:** Link öffnen → Konto anlegen. Wer sich als Erstes registriert, ist Chef.
-2. **Optionen → Stundensätze** für Werkstatt und Montage eintragen.
+2. **Optionen → Stundensätze** für Werkstatt und Montage eintragen, dann unter **Optionen → Preise und Lieferanten pflegen**
+   die Materialpreise (die Liste ist vorbereitet, die Preise sind leer).
 3. Mitarbeiter legen sich selbst ein Konto an. Der Chef schaltet sie unter **Chef → Team** frei
    („Darf Kunden und Aufträge sehen“) – vorher sehen sie keine Kundendaten.
 4. Installieren: Android über „App installieren“, iPhone über Teilen → „Zum Home-Bildschirm“.
@@ -34,6 +35,9 @@ alten Stundenheft, kann das Handy beide Apps beim Installieren verwechseln.
 - **Auftrag** = eine **Position** beim Kunden (2026-1000 / Pos. 1). Ein Kunde kann mehrere haben.
 - **Rechnungen** (Foto oder PDF) liegen beim Auftrag oder nur beim Kunden. Ohne Netz werden sie auf dem
   Handy aufgehoben und später hochgeladen.
+- **Material aus der Preisliste** (Platten in m², Kante in m, Bänder in Stück …) wird im Auftrag über
+  „Material eintragen“ gebucht. Der Preis wird dabei festgehalten; spätere Preisänderungen gelten nur für neue Einträge.
+- **Zeiten** zählen minutengenau.
 - **Stunden** zählen beim Auftrag, sobald der Mitarbeiter den Tag an den Chef gesendet hat.
   Fehlende Tage zeigt der Abschluss an. Eigene Stunden des Chefs zählen sofort.
 - **Auftrag beenden** zeigt Werkstatt- und Montagestunden, Material und Summe – zum Drucken oder Kopieren.
@@ -41,7 +45,7 @@ alten Stundenheft, kann das Handy beide Apps beim Installieren verwechseln.
 | | Mitarbeiter | Chef |
 |---|---|---|
 | Kunden und Aufträge anlegen, bearbeiten | ja (freigeschaltet) | ja |
-| Rechnungen | eigene | alle |
+| Rechnungen und Material | eigene (Material ohne Preise) | alle |
 | Stundensätze, Kosten, Abschluss, Löschen | nein | ja |
 
 ## Gut zu wissen
