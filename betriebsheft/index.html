@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Betriebsheft</title>
+<meta name="description" content="Kunden, Aufträge, Rechnungen und Stunden für den Handwerksbetrieb.">
+<meta name="claude:search" content="Betriebsheft: Handy-App für einen Handwerksbetrieb mit Kundenverwaltung, Aufträgen, Rechnungsablage per Foto oder PDF, Stundenerfassung und Auftragsabschluss. Klickbare Demo mit Beispieldaten. Branchensoftware, Handwerkersoftware.">
+<meta name="theme-color" content="#141210">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Betriebsheft">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="auth" id="auth" hidden>
+ <div class="authbox">
+  <h1>Betriebsheft</h1>
+  <p class="note" style="color:#bdb5aa;margin:4px 0 22px">Kunden, Aufträge, Rechnungen und Stunden</p>
+  <form id="aForm" novalidate>
+   <h2 id="aTitle" style="margin-top:0">Anmelden</h2>
+   <div class="f"><label for="aName">Dein Name</label><input id="aName" autocomplete="name"></div>
+   <div class="f"><label for="aMail">E-Mail</label><input id="aMail" type="email" autocomplete="email" inputmode="email"></div>
+   <div class="f"><label for="aPass">Passwort</label><input id="aPass" type="password" autocomplete="current-password" minlength="6"></div>
+   <button class="btn pri" id="aGo" style="width:100%;justify-content:center;min-height:52px;font-size:17px">Anmelden</button>
+   <button type="button" class="linkbtn" id="aSwitch" style="border:0;text-align:center">Neu hier? Konto anlegen</button>
+   <p class="note" style="text-align:center">Passwort vergessen? Der Chef kann dir in der App ein neues setzen.</p>
+  </form>
+  <div id="aMsg"></div>
+  <div id="aInstall" style="margin-top:16px"></div>
+ </div>
+</div>
+<div id="app" hidden>
+<div id="offline" class="offline" hidden>Offline – Einträge werden gespeichert und später gesendet</div>
+<div id="demo" class="demo" hidden>Demo mit erfundenen Beispieldaten – Änderungen sind nach dem Neuladen weg</div>
+<header>
+ <div class="in">
+  <div class="top"><button id="back" class="back" aria-label="Zurück" hidden>‹</button><h1 id="kopf">Betriebsheft</h1><div class="who" id="who">Name in Einstellungen eintragen</div></div>
+  <div id="stdKopf" hidden>
+  <div class="datenav">
+   <button id="prev" aria-label="Vorheriger Tag">‹</button>
+   <input type="date" id="day" aria-label="Datum">
+   <button id="next" aria-label="Nächster Tag">›</button>
+  </div>
+  <div class="daylabel" id="daylabel"></div>
+  <div class="totals">
+   <div><b id="tGross">0,00</b><span>Std. brutto</span></div>
+   <div><b id="tPause">0</b><span>Min. Pause</span></div>
+   <div class="net"><b id="tNet">0,00</b><span>Std. netto</span></div>
+  </div>
+  </div>
+ </div>
+</header>
+
+<div class="wrap">
+ <!-- START / KUNDEN / AUFTRAG / ABSCHLUSS: Inhalt kommt aus betrieb.js -->
+ <section class="view" id="v-start"></section>
+ <section class="view" id="v-kunden" hidden>
+  <div id="kHinweis"></div>
+  <div class="suche"><input id="kSuche" type="search" placeholder="Name, Ort oder Kundennummer" aria-label="Kunden suchen" autocomplete="off"><button class="btn pri" id="kNeu">+ Kunde</button></div>
+  <div class="list" id="kListe"></div>
+ </section>
+ <section class="view" id="v-kunde" hidden></section>
+ <section class="view" id="v-auftrag" hidden></section>
+ <section class="view" id="v-abschluss" hidden></section>
+
+ <div class="reiter" id="reiter" hidden><button data-v="heute">Tag</button><button data-v="bericht">Bericht &amp; Konto</button></div>
+
+ <!-- STUNDEN: TAG -->
+ <section class="view" id="v-heute" hidden>
+  <div id="lock"></div>
+  <div id="wk" class="wk"></div>
+  <div id="running"></div>
+  <div class="actions">
+   <button class="big scan" id="bScan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4"/><rect x="7" y="7" width="4" height="4"/><rect x="13" y="13" width="4" height="4"/><path d="M13 7h4v3M7 14v3h3"/></svg>Auftrag scannen</button>
+   <button class="big hand" id="bHand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Auftrag wählen</button>
+  </div>
+  <h2>Aufträge</h2>
+  <div class="list" id="list"></div>
+  <h2>Pausen</h2>
+  <div class="pauses" id="pauses"></div>
+  <p class="note">Liegt eine Pause in einem Auftrag, wird sie dort abgezogen.</p>
+  <h2>Urlaub, krank, frei</h2>
+  <div class="pauses"><div class="absrow">
+   <select id="dStatus" aria-label="Art des Tages">
+    <option value="">Normaler Arbeitstag</option>
+    <option value="urlaub">Urlaub (ganzer Tag)</option>
+    <option value="urlaub_halb">Urlaub (halber Tag)</option>
+    <option value="urlaub_std">Urlaub in Stunden</option>
+    <option value="krank">Krank</option>
+    <option value="feiertag">Feiertag / betriebsfrei (sonstiger)</option>
+    <option value="abbau">Überstunden abbauen (frei)</option>
+   </select>
+   <input id="dStatusH" inputmode="decimal" placeholder="Std." aria-label="Urlaubsstunden" hidden>
+  </div></div>
+  <p class="note" id="dStatusNote"></p>
+ </section>
+
+ <!-- BERICHT -->
+ <section class="view" id="v-bericht" hidden>
+  <h2>Tagesbericht</h2>
+  <div class="report">
+   <pre id="repText"></pre>
+   <div class="btns">
+    <button class="btn pri" id="bSend">An Chef senden</button>
+    <button class="btn" id="bCopy">Text kopieren</button>
+    <button class="btn" id="bCsv">CSV kopieren</button>
+    <button class="btn" id="bShare" hidden>Teilen</button>
+   </div>
+   <p class="note" id="sendState"></p>
+   <p class="note" id="mailLine"></p>
+  </div>
+  <h2>Mein Konto</h2>
+  <div class="konto" id="konto"></div>
+  <h2>Diese Woche</h2>
+  <div class="week" id="week"></div>
+  <div class="legend"><span><i style="background:var(--mon)"></i>Montage</span><span><i style="background:var(--werk)"></i>Werkstatt</span><span><i style="background:var(--mute)"></i>Urlaub/Krank/Feiertag</span></div>
+  <div class="btns"><button class="btn" id="bWeekCopy">Woche als Text kopieren</button></div>
+ </section>
+
+ <!-- CHEF -->
+ <section class="view chef" id="v-chef" hidden>
+  <div id="chefChanges"></div>
+  <h2 id="chefTitle">Eingang der Woche</h2>
+  <p class="note" style="margin:-4px 0 12px">Woche über das Datum oben wechseln. Haken „übertragen“, sobald es im Zeiterfassungssystem ist.</p>
+  <div class="chefsum" id="chefSum"></div>
+  <div class="btns" style="margin:0 0 14px"><button class="btn pri" id="cDl">Excel-Datei (CSV) laden</button><button class="btn" id="cCsv">CSV kopieren</button><button class="btn" id="cReload">Aktualisieren</button></div>
+  <div id="chefList"></div>
+  <h2>Team</h2>
+  <p class="note" style="margin:-4px 0 10px">Neue Mitarbeiter legen sich in der App selbst ein Konto an und erscheinen dann hier. Hier legst du fest, wer Chef ist.</p>
+  <div id="team"></div>
+ </section>
+
+ <!-- EINSTELLUNGEN -->
+ <section class="view settings" id="v-setup" hidden>
+  <h2>Einstellungen</h2>
+  <div class="f"><label for="sName">Dein Name (steht im Bericht)</label><input id="sName" autocomplete="name"></div>
+  <div class="f"><label for="sBoss">E-Mail vom Chef (für „per Mail senden“)</label><input id="sBoss" type="email" inputmode="email"></div>
+  <div class="two">
+   <div class="f"><label for="sBf">Frühstück ab</label><input id="sBf" type="time"></div>
+   <div class="f"><label for="sBfMin">Minuten</label><input id="sBfMin" type="number" inputmode="numeric"></div>
+  </div>
+  <div class="two">
+   <div class="f"><label for="sMi">Mittag ab</label><input id="sMi" type="time"></div>
+   <div class="f"><label for="sMiMin">Minuten</label><input id="sMiMin" type="number" inputmode="numeric"></div>
+  </div>
+  <h2>Arbeitszeit (Soll)</h2>
+  <div class="two">
+   <div class="f"><label for="sSollMoDo">Mo–Do Stunden/Tag</label><input id="sSollMoDo" type="number" step="0.25" inputmode="decimal"></div>
+   <div class="f"><label for="sSollFr">Freitag Stunden</label><input id="sSollFr" type="number" step="0.25" inputmode="decimal"></div>
+  </div>
+  <p class="note" id="sollNote" style="margin:-6px 0 12px"></p>
+  <h2>Urlaub</h2>
+  <div class="two">
+   <div class="f"><label for="sUrlaub">Urlaubstage pro Jahr</label><input id="sUrlaub" type="number" step="0.5" inputmode="decimal"></div>
+   <div class="f"><label for="sUrlaubRest">Resturlaub aus Vorjahr</label><input id="sUrlaubRest" type="number" step="0.5" inputmode="decimal"></div>
+  </div>
+  <h2>Überstundenkonto</h2>
+  <div class="two">
+   <div class="f"><label for="sKontoStart">Zählen ab Datum</label><input id="sKontoStart" type="date"></div>
+   <div class="f"><label for="sKontoUe">Übertrag (Std., z. B. 12,5 oder -3)</label><input id="sKontoUe" type="number" step="0.25" inputmode="decimal"></div>
+  </div>
+  <p class="note" style="margin:-6px 0 12px">Leer gelassen zählt das Konto ab deinem ersten Eintrag in der App.</p>
+  <h2>Tätigkeiten zum Ankreuzen</h2>
+  <p class="note" style="margin-bottom:10px">Diese Auswahl erscheint nach dem Scan. Ändern, löschen oder neue dazunehmen.</p>
+  <div id="presets"></div>
+  <div class="presetrow"><input id="newPreset" placeholder="Neue Tätigkeit" autocomplete="off"><button id="addPreset" aria-label="Hinzufügen">+</button></div>
+  <h2>Abrechnung in Viertelstunden</h2>
+  <p class="note">Gestartete und Von–bis-Zeiten zählen nur in vollen 15 Minuten: 14 Minuten zählen 0, 29 Minuten zählen 15. Trägst du die Stunden selbst ein (z. B. 0,25), zählt genau das.</p>
+  <h2>QR-Code der Auftragskarte</h2>
+  <p class="note">Die App liest diese Formate und füllt Kundenname, Auftragsnummer und Position automatisch aus. Was sie nicht zuordnen kann, kannst du nach dem Scan korrigieren.</p>
+  <p class="note"><code>AuftrNr=24-1187;Kunde=Bauer GmbH;Pos=3</code><br><code>24-1187;Bauer GmbH;3</code><br><code>{"auftragsnr":"24-1187","kunde":"Bauer GmbH","position":"3"}</code></p>
+  <div id="saetze" hidden>
+  <h2>Stundensätze (nur Chef)</h2>
+  <div class="two">
+   <div class="f"><label for="bWerk">Werkstatt €/Std. netto</label><input id="bWerk" inputmode="decimal" autocomplete="off"></div>
+   <div class="f"><label for="bMon">Montage €/Std. netto</label><input id="bMon" inputmode="decimal" autocomplete="off"></div>
+  </div>
+  <p class="note" style="margin:-6px 0 12px">Damit rechnet der Auftragsabschluss die Stunden in Euro um. Leer lassen = nur Stunden anzeigen.</p>
+  </div>
+  <h2>Konto</h2>
+  <p class="note" style="margin-top:0">Angemeldet als <b id="sMail"></b></p>
+  <p class="note" id="syncState"></p>
+  <div id="sInstall"></div>
+  <div class="btns"><button class="btn" id="bLogout">Abmelden</button></div>
+ </section>
+</div>
+
+<nav class="bottom"><div class="in" id="navin">
+ <button data-v="start" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></svg><span>Start</span></button>
+ <button data-v="kunden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 0 1 0 8M22 21c0-3-1.500-5-4-5.700"/></svg><span>Kunden</span></button>
+ <button data-v="heute"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Stunden</span></button>
+ <button data-v="chef" id="navChef" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4M4 13l3-9h10l3 9v7H4z"/></svg><span id="navChefT">Chef</span></button>
+ <button data-v="setup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Optionen</span></button>
+</div></nav>
+
+<!-- Eintrag-Sheet -->
+<div class="sheet" id="sheet" hidden>
+ <div class="box" role="dialog" aria-modal="true" aria-labelledby="shTitle">
+  <h3 id="shTitle">Auftrag</h3>
+  <div class="steps" id="steps"><i></i><i></i><i></i><i></i></div>
+  <p class="stepq" id="stepq"></p>
+  <div class="step" data-step="0">
+  <p class="stephead">Auftrag</p>
+  <div id="wahlbox">
+   <div class="f"><label for="wahlSuche">Offenen Auftrag wählen</label><input id="wahlSuche" type="search" placeholder="Name oder Kundennummer" autocomplete="off"></div>
+   <div class="list wahl" id="wahlListe"></div>
+  </div>
+  <div class="scanbox" id="scanbox">
+   <button type="button" class="scanbtn" id="qrCam">QR-Code scannen</button>
+   <label class="btn" style="justify-content:center"><input type="file" id="qrFile" accept="image/*" capture="environment" style="display:none">Foto vom QR-Code aufnehmen</label>
+   <div class="msg" id="qrMsg">Fotografiere den QR-Code auf der Auftragskarte – nah ran, gerade halten.</div>
+   <details><summary>QR-Text einfügen / Beispiel</summary>
+    <div class="f"><label for="qrText">Inhalt des QR-Codes</label><textarea id="qrText"></textarea></div>
+    <div class="sheetbtns"><button class="btn" id="qrApply">Übernehmen</button><button class="btn" id="qrDemo">Beispiel-Karte</button></div>
+   </details>
+  </div>
+  <div class="f"><label for="eKunde">Kundenname</label><input id="eKunde" autocomplete="off"></div>
+  <div class="two">
+   <div class="f"><label for="eKdnr">Kunden-/Auftragsnr.</label><input id="eKdnr" autocomplete="off"></div>
+   <div class="f"><label for="ePos">Position</label><input id="ePos" autocomplete="off"></div>
+  </div>
+  </div>
+  <div class="step" data-step="1">
+   <p class="stephead">Montage oder Werkstatt</p>
+   <div class="bigchoice" id="segArt">
+    <button class="Montage" data-a="Montage" aria-pressed="true">Montage<small>Beim Kunden vor Ort</small></button>
+    <button class="Werkstatt" data-a="Werkstatt" aria-pressed="false">Werkstatt<small>Im Betrieb</small></button>
+   </div>
+  </div>
+  <div class="step" data-step="2">
+   <p class="stephead">Zeit</p>
+   <div class="bigchoice" id="segMode">
+    <button data-m="now" aria-pressed="true">Ab jetzt<small id="nowSmall">Startet sofort und läuft, bis du stoppst</small></button>
+    <button data-m="range" aria-pressed="false">Eigene Zeit<small>Von – bis eintragen oder nur Stunden</small></button>
+   </div>
+   <div id="rangeBox" hidden>
+    <div class="two">
+     <div class="f"><label for="eStart">Von</label><input id="eStart" type="time"></div>
+     <div class="f"><label for="eEnd">Bis</label><input id="eEnd" type="time"></div>
+    </div>
+    <div class="f"><label for="eHours">…oder nur Stunden (z. B. 0,25 oder 2,5)</label><input id="eHours" inputmode="decimal" autocomplete="off"></div>
+   </div>
+   <p class="note" id="nowNote"></p>
+  </div>
+  <div class="step" data-step="3">
+   <p class="stephead">Was machst du?</p>
+   <div class="chips" id="chips"></div>
+   <div class="f"><label for="eNote">Selbst eintragen (optional)</label><input id="eNote" autocomplete="off" placeholder="z. B. Fronten nachgearbeitet"></div>
+  </div>
+  <div class="wiz">
+   <button class="btn" id="wBack">Zurück</button>
+   <button class="btn pri" id="wNext">Weiter</button>
+  </div>
+  <div class="sheetbtns" id="editBtns">
+   <button class="btn pri" id="eSave">Speichern</button>
+   <button class="btn" id="eCancel">Abbrechen</button>
+  </div>
+  <div class="sheetbtns"><button class="btn" id="eDel" hidden>Eintrag löschen</button></div>
+ </div>
+</div>
+
+<div class="cam" id="cam" hidden>
+ <video id="camVideo" playsinline muted></video>
+ <div class="camframe" aria-hidden="true"></div>
+ <p class="camhint">QR-Code der Auftragskarte in den Rahmen halten</p>
+ <div class="cambtns"><button class="btn" id="camPhoto">Foto stattdessen</button><button class="btn pri" id="camStop">Abbrechen</button></div>
+</div>
+
+<!-- Kunde / Auftrag / Rechnung bearbeiten, Rechnung ansehen: Inhalt kommt aus betrieb.js -->
+<div class="sheet" id="bogen" hidden><div class="box" role="dialog" aria-modal="true" aria-labelledby="bogenT"><h3 id="bogenT"></h3><div id="bogenI"></div></div></div>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="config.js"></script>
+<script src="supabase.js"></script>
+<script src="jsQR.js"></script>
+<script src="stunden.js"></script>
+<script src="betrieb.js"></script>
+<script src="demo.js"></script>
+<script src="start.js"></script>
+</body>
+</html>
