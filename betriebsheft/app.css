@@ -275,5 +275,4 @@ nav.bottom button[aria-current=true]{color:var(--akzent2)}
 .badge.st-offen{background:light-dark(#ffe3c2,#4a2e10);color:light-dark(#9a4a00,#ffb566)}
 .badge.st-fertig{background:light-dark(#d3ecd9,#1c3d27);color:light-dark(#1e6b38,#7fd39b)}
 .badge.st-abgerechnet{background:var(--soft);color:var(--mute)}
-.kachel.breit{grid-column:1/-1;min-height:0;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px}.kachel.breit b,.kachel.breit span{display:block}
 .pzeile .pname{height:auto;min-height:44px;border:0;background:none;padding:0;text-align:left;font-size:16px;line-height:1.3}

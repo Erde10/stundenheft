@@ -1,5 +1,5 @@
 // Offline-Fähigkeit: App-Dateien zwischenspeichern
-const CACHE='betriebsheft-v3';
+const CACHE='betriebsheft-v4';
 const FILES=['./','index.html','app.css','stunden.js','betrieb.js','demo.js','start.js','config.js','supabase.js','jsQR.js','manifest.webmanifest','icon-192.png','icon-512.png','apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('betriebsheft-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

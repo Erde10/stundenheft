@@ -188,7 +188,6 @@ function renderStart(){
   <button class="kachel" data-tu="belegWahl">${I('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>')}<b>Rechnung ablegen</b><span>Foto oder PDF</span></button>
   <button class="kachel" data-tu="kundeNeu">${I('<circle cx="10" cy="8" r="4"/><path d="M3 21c0-4 3-6 7-6 1.500 0 3 .3 4 1M18 14v6M15 17h6"/>')}<b>Neuer Kunde</b><span>mit Kundennummer</span></button>
   <button class="kachel" data-go="kunden">${I('<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>')}<b>Kunden</b><span>${B.kunden.length} angelegt</span></button>
-  ${chef()?`<button class="kachel breit" data-go="preise">${I('<path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.500"/>')}<div><b>Materialpreise</b><span>Preise ansehen, ändern, neues Material anlegen</span></div></button>`:''}
  </div>
  ${Q.length?`<p class="msg" style="margin-top:14px">${Q.length} Rechnung(en) warten auf das Hochladen.</p>`:''}
  ${fertig.length?`<h2>Fertig – Rechnung schreiben (${fertig.length})</h2><div class="list">${fertig.map(a=>auftragKarte(a,true)).join('')}</div>`:''}
@@ -196,12 +195,17 @@ function renderStart(){
  <div class="list">${offen.slice(0,15).map(a=>auftragKarte(a,true)).join('')||'<div class="empty">Noch keine offenen Aufträge. Leg zuerst einen Kunden an.</div>'}</div>
  ${offen.length>15?'<button class="btn" style="margin-top:10px" data-go="kunden">Alle Kunden ansehen</button>':''}`;
 }
+/** Stand in der Kundenliste: offen und fertig mit Anzahl; abgerechnet nur, wenn sonst nichts mehr ansteht */
+function kundeStand(as){
+ const n=s=>as.filter(a=>a.status===s).length,t=(s,x)=>`<span class="badge st-${s}">${x}</span>`;
+ return[n('offen')&&t('offen',n('offen')+' offen'),n('fertig')&&t('fertig',n('fertig')+' fertig')].filter(Boolean).join(' ')||(as.length?t('abgerechnet','abgerechnet'):t('abgerechnet','kein Auftrag'));
+}
 function renderKunden(){
  $('kHinweis').innerHTML=hinweis();
  const w=$('kSuche').value.toLowerCase().split(/\s+/).filter(Boolean);
  const l=B.kunden.filter(k=>{const h=`${k.name} ${k.nr} ${ziff(k.nr)} ${k.strasse} ${k.plz} ${k.ort} ${k.telefon} ${k.email}`.toLowerCase();return w.every(x=>h.includes(x))});
- $('kListe').innerHTML=l.slice(0,200).map(k=>{const n=auftraegeVon(k.id).filter(a=>a.status==='offen').length;
-  return`<button class="card" data-go="kunde|${esc(k.id)}"><div><div class="k">${esc(k.name)}</div><div class="m">${esc(k.nr)}${k.ort?' · '+esc(k.ort):''}</div></div><div class="re">${n?`<span class="badge st-offen">${n} offen</span>`:''}</div></button>`}).join('')
+ $('kListe').innerHTML=l.slice(0,200).map(k=>{const as=auftraegeVon(k.id);
+  return`<button class="card" data-go="kunde|${esc(k.id)}"><div><div class="k">${esc(k.name)}</div><div class="m">${esc(k.nr)}${k.ort?' · '+esc(k.ort):''}</div></div><div class="re">${kundeStand(as)}</div></button>`}).join('')
   ||`<div class="empty">${w.length?'Kein Kunde gefunden.':'Noch keine Kunden angelegt.'}</div>`;
 }
 $('kSuche').oninput=renderKunden;$('kNeu').onclick=()=>kundeBogen();
@@ -317,7 +321,7 @@ function renderAbschluss(){
  </div>
  <div class="btns nodruck"><button class="btn" data-tu="drucken">Drucken / als PDF</button><button class="btn" data-tu="abKopieren" data-id="${esc(a.id)}">Als Text kopieren</button></div>
  <div class="nodruck">${offen?`<button class="gross-btn" data-tu="beenden" data-id="${esc(a.id)}" ${kd.fehler?'disabled':''}>Auftrag jetzt beenden</button><p class="note">Danach kann niemand mehr aus der Auftragsliste darauf buchen. Du kannst ihn jederzeit wieder öffnen.</p>`
-  :`${a.status==='fertig'?`<button class="gross-btn" data-tu="abgerechnet" data-id="${esc(a.id)}">Rechnung geschrieben ✓</button>`:''}<div class="btns"><button class="btn" data-tu="oeffnen" data-id="${esc(a.id)}">Auftrag wieder öffnen</button></div>`}</div>`;
+  :`${a.status==='fertig'?`<button class="gross-btn" data-tu="abgerechnet" data-id="${esc(a.id)}">Rechnung geschrieben ✓</button><p class="note">Antippen, wenn deine Rechnung an den Kunden raus ist. Der Auftrag verschwindet dann von der Startseite und bleibt beim Kunden als „abgerechnet“ gespeichert.</p>`:''}<div class="btns"><button class="btn" data-tu="oeffnen" data-id="${esc(a.id)}">Auftrag wieder öffnen</button></div>`}</div>`;
 }
 function abschlussText(a){
  const k=kundeVon(a.kunde_id),x=auswertung(a),z=(t,min,s,e)=>`${t}: ${fmtH(min)} Std.${s==null?'':` × ${eur(+s)} = ${eur(e)}`}`;
