@@ -277,3 +277,9 @@ nav.bottom button[aria-current=true]{color:var(--akzent2)}
 .badge.st-fertig{background:#ffae1a;color:#2b1800}
 .badge.st-abgerechnet{background:#24763f;color:#fff}
 .badge.st-leer{background:var(--soft);color:var(--mute)}
+.ugitter{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ubild{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:0 0 8px;text-align:left;overflow:hidden;display:grid;align-content:start}
+.ubild img,.ubild i{width:100%;aspect-ratio:1;object-fit:cover;display:grid;place-items:center;background:var(--soft);font-style:normal;font-weight:800;color:var(--mute)}
+.ubild b,.ubild span{padding:0 8px;font-size:13px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ubild b{margin-top:6px;font-size:14px}.ubild span{color:var(--mute)}.ubild em{font-style:normal}
+.big.flach{min-height:56px;font-size:16px}.big.flach svg{width:24px;height:24px;color:var(--akzent2)}
+.sheet .bem{overflow-wrap:anywhere}

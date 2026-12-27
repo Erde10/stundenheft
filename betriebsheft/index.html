@@ -277,6 +277,9 @@
 </div>
 
 <!-- Kunde / Auftrag / Rechnung bearbeiten, Rechnung ansehen: Inhalt kommt aus betrieb.js -->
+<!-- Kamera/Dateiwahl liegen fest hier: Nach der Kamera wird die Ansicht neu gezeichnet, die Auswahl darf dabei nicht verloren gehen -->
+<input type="file" id="uKam" accept="image/*" capture="environment" hidden>
+<input type="file" id="uDatei" accept="application/pdf,image/*" multiple hidden>
 <div class="sheet" id="bogen" hidden><div class="box" role="dialog" aria-modal="true" aria-labelledby="bogenT"><h3 id="bogenT"></h3><div id="bogenI"></div></div></div>
 </div>
 <div class="toast" id="toast" hidden></div>

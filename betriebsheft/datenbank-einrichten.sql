@@ -597,3 +597,75 @@ select v.name, v.gruppe, v.einheit, v.sort from (values
   ('Lack / Öl', 'Oberfläche', 'Liter', 17),
   ('Kleinmaterial (Schrauben, Dübel, Leim)', 'Sonstiges', 'Stück', 18)
 ) as v(name, gruppe, einheit, sort) where not exists (select 1 from public.artikel);
+
+-- ################  Teil 4: Aufmaß, Fotos und Pläne  ################
+
+create table if not exists public.unterlagen (
+  id          uuid primary key,
+  kunde_id    uuid not null references public.kunden on delete restrict,
+  auftrag_id  uuid,
+  art         text not null default 'foto' check (art in ('aufmass','foto','plan')),
+  bemerkung   text not null default '',
+  dateien     jsonb not null check (jsonb_typeof(dateien) = 'array' and jsonb_array_length(dateien) > 0),
+  created_by  uuid references auth.users on delete set null,
+  created_at  timestamptz not null default now(),
+  foreign key (auftrag_id, kunde_id) references public.auftraege (id, kunde_id) on delete restrict
+);
+create index if not exists unterlagen_kunde on public.unterlagen (kunde_id);
+
+create or replace function public.unterlage_vorbereiten()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    new.created_by := auth.uid(); new.created_at := now();
+    -- Nur eigene Dateien verknüpfen, sonst könnte man sich fremde Rechnungen freischalten
+    if exists (select 1 from jsonb_array_elements(new.dateien) d
+                where split_part(coalesce(d->>'pfad', ''), '/', 1) is distinct from auth.uid()::text
+                   or public.beleg_datei(d->>'pfad')) then
+      raise exception 'Nur eigene Dateien können abgelegt werden' using errcode = '42501';
+    end if;
+  else
+    new.id := old.id; new.kunde_id := old.kunde_id; new.dateien := old.dateien; new.created_at := old.created_at;
+    if new.created_by is not null then new.created_by := old.created_by; end if;
+  end if;
+  return new;
+end $$;
+create or replace function public.beleg_datei(pfad text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.belege where dateien @> jsonb_build_array(jsonb_build_object('pfad', pfad)));
+$$;
+create or replace function public.unterlage_datei(pfad text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.unterlagen where dateien @> jsonb_build_array(jsonb_build_object('pfad', pfad)));
+$$;
+create or replace function public.datei_benutzt(pfad text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.beleg_datei(pfad) or public.unterlage_datei(pfad);
+$$;
+revoke all on function public.beleg_datei(text) from public, anon;
+grant execute on function public.unterlage_datei(text), public.datei_benutzt(text) to authenticated;
+drop trigger if exists unterlagen_vorbereiten on public.unterlagen;
+create trigger unterlagen_vorbereiten before insert or update on public.unterlagen
+  for each row execute function public.unterlage_vorbereiten();
+
+-- Sehen: alle Freigeschalteten (Aufmaße braucht auch die Werkstatt). Ändern/löschen: wer es abgelegt hat, und der Chef.
+alter table public.unterlagen enable row level security;
+drop policy if exists unterlagen_select on public.unterlagen;
+create policy unterlagen_select on public.unterlagen for select to authenticated using (public.is_aktiv());
+drop policy if exists unterlagen_insert on public.unterlagen;
+create policy unterlagen_insert on public.unterlagen for insert to authenticated
+  with check (public.is_chef() or (public.is_aktiv() and public.auftrag_offen(auftrag_id)));
+drop policy if exists unterlagen_update on public.unterlagen;
+create policy unterlagen_update on public.unterlagen for update to authenticated
+  using (public.is_chef() or (public.is_aktiv() and created_by = auth.uid() and public.auftrag_offen(auftrag_id)))
+  with check (public.is_chef() or (public.is_aktiv() and created_by = auth.uid() and public.auftrag_offen(auftrag_id)));
+drop policy if exists unterlagen_delete on public.unterlagen;
+create policy unterlagen_delete on public.unterlagen for delete to authenticated
+  using (public.is_chef() or (public.is_aktiv() and created_by = auth.uid() and public.auftrag_offen(auftrag_id)));
+revoke all on public.unterlagen from anon;
+grant select, insert, update, delete on public.unterlagen to authenticated;
+
+drop policy if exists belege_datei_select on storage.objects;
+create policy belege_datei_select on storage.objects for select to authenticated
+  using (bucket_id = 'belege' and (public.is_chef()
+         or (public.is_aktiv() and (split_part(name, '/', 1) = auth.uid()::text or public.unterlage_datei(name)))));

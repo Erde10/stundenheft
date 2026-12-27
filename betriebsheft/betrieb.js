@@ -69,8 +69,9 @@ async function ladeKunde(kid){
  try{
   if(chef())await flush();
   const ids=auftraegeVon(kid).filter(a=>a.status!=='offen').map(a=>a.id);
-  const[be,ma,mp,st,ab]=await Promise.all([
+  const[be,un,ma,mp,st,ab]=await Promise.all([
    fetchAll(()=>sb.from('belege').select('*').eq('kunde_id',kid).order('datum').order('id')),
+   fetchAll(()=>sb.from('unterlagen').select('*').eq('kunde_id',kid).order('created_at',{ascending:false}).order('id')),
    fetchAll(()=>sb.from('material').select('*').eq('kunde_id',kid).order('datum').order('id')),
    chef()?fetchAll(()=>sb.from('material_preise').select('*').eq('kunde_id',kid).order('material_id')):[],
    chef()?fetchAll(()=>sb.rpc('kunde_stunden',{kid}).order('date').order('user_id')):[],
@@ -78,14 +79,14 @@ async function ladeKunde(kid){
   if(wer!==me)return;
   if(ab.error)throw ab.error;
   const mpx=new Map(mp.map(p=>[p.material_id,p.preis]));
-  KD[kid]={belege:be,material:ma.map(m=>({...m,preis:mpx.get(m.id)??null})),stunden:st,abschluss:Object.fromEntries(ab.data.map(x=>[x.auftrag_id,x.data]))};
- }catch(e){console.warn(e);KD[kid]={belege:[],material:[],stunden:[],abschluss:{},...KD[kid],fehler:true}}
+  KD[kid]={belege:be,unterlagen:un,material:ma.map(m=>({...m,preis:mpx.get(m.id)??null})),stunden:st,abschluss:Object.fromEntries(ab.data.map(x=>[x.auftrag_id,x.data]))};
+ }catch(e){console.warn(e);KD[kid]={belege:[],unterlagen:[],material:[],stunden:[],abschluss:{},...KD[kid],fehler:true}}
  if(kundeDerSeite()===kid)zeichne();
 }
 function fehlerText(e){
  const m=e?.message||'';
  return !navigator.onLine||/fetch|network|load failed/i.test(m)?'Kein Netz – bitte später nochmal versuchen'
-  :e?.code==='23503'?'Geht nicht: Es hängen noch Aufträge oder Rechnungen daran'
+  :e?.code==='23503'?'Geht nicht: Es hängen noch Aufträge, Rechnungen, Fotos oder Material daran'
   :e?.code==='42501'?'Dafür fehlt die Berechtigung':/^Nur /.test(m)?m:'Hat nicht geklappt: '+(m||'Fehler');
 }
 
@@ -189,7 +190,7 @@ function renderStart(){
   <button class="kachel" data-tu="kundeNeu">${I('<circle cx="10" cy="8" r="4"/><path d="M3 21c0-4 3-6 7-6 1.500 0 3 .3 4 1M18 14v6M15 17h6"/>')}<b>Neuer Kunde</b><span>mit Kundennummer</span></button>
   <button class="kachel" data-go="kunden">${I('<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>')}<b>Kunden</b><span>${B.kunden.length} angelegt</span></button>
  </div>
- ${Q.length?`<p class="msg" style="margin-top:14px">${Q.length} Rechnung(en) warten auf das Hochladen.</p>`:''}
+ ${Q.length?`<p class="msg" style="margin-top:14px">${Q.length} Rechnung(en) oder Foto(s) warten auf das Hochladen.</p>`:''}
  ${fertig.length?`<h2>Fertig – Rechnung schreiben (${fertig.length})</h2><div class="list">${fertig.map(a=>auftragKarte(a,true)).join('')}</div>`:''}
  <h2>Offene Aufträge${offen.length?` (${offen.length})`:''}</h2>
  <div class="list">${offen.slice(0,15).map(a=>auftragKarte(a,true)).join('')||'<div class="empty">Noch keine offenen Aufträge. Leg zuerst einen Kunden an.</div>'}</div>
@@ -211,7 +212,7 @@ function renderKunden(){
 $('kSuche').oninput=renderKunden;$('kNeu').onclick=()=>kundeBogen();
 
 const belegeVon=(kid,aid)=>{const inQ=new Set(Q.map(q=>q.id));
- return[...(KD[kid]?.belege||[]).filter(b=>!inQ.has(b.id)),...Q.map(q=>({...q.row,wartet:true,fehler:q.fehler})).filter(b=>b.kunde_id===kid)].filter(b=>aid===undefined||(b.auftrag_id||null)===aid)};
+ return[...(KD[kid]?.belege||[]).filter(b=>!inQ.has(b.id)),...Q.filter(q=>!q.tab).map(q=>({...q.row,wartet:true,fehler:q.fehler})).filter(b=>b.kunde_id===kid)].filter(b=>aid===undefined||(b.auftrag_id||null)===aid)};
 const belegKarte=b=>`<button class="card" data-tu="belegZeigen" data-id="${esc(b.id)}"><div><div class="k">${esc(b.lieferant||'Rechnung')}</div>
  <div class="m">${dDe(b.datum)}${b.nr?' · Nr. '+esc(b.nr):''}${b.bemerkung?' · '+esc(b.bemerkung):''}</div>${b.fehler?`<div class="m rot">${esc(b.fehler)}</div>`:b.wartet?'<div class="m">wird hochgeladen, sobald Netz da ist</div>':''}</div>
  <div class="h klein">${b.betrag==null?'<span class="badge chg">Betrag fehlt</span>':eur(+b.betrag)}</div></button>`;
@@ -231,6 +232,7 @@ function renderKunde(){
   <div class="btns">${k.telefon?`<a class="btn" href="tel:${esc(k.telefon.replace(/[^\d+]/g,''))}">Anrufen</a>`:''}${k.email?`<a class="btn" href="mailto:${encodeURIComponent(k.email).replace(/%40/g,'@')}">E-Mail</a>`:''}${adr.length?`<a class="btn" target="_blank" rel="noopener" href="${esc(wegLink(k))}">Karte</a>`:''}<button class="btn" data-tu="kundeBearb" data-id="${esc(k.id)}">Bearbeiten</button></div></div>
  <h2>Aufträge</h2><div class="list">${as.map(a=>auftragKarte(a)).join('')||'<div class="empty">Noch kein Auftrag bei diesem Kunden.</div>'}</div>
  <div class="btns"><button class="btn pri" data-tu="auftragNeu" data-id="${esc(k.id)}">+ Neue Position / Auftrag</button></div>
+ ${unterlagenTeil(k.id)}
  ${lose.length?`<h2>Stunden ohne passende Position</h2><p class="note" style="margin:-4px 0 10px">Diese Buchungen laufen auf die Kundennummer, passen aber zu keinem Auftrag.</p><div class="list">${lose.map(z=>`<div class="card"><div><div class="k">${esc(z.wer)} · ${z.min==null?'?':fmtH(z.min)} Std.</div><div class="m">${dDe(z.date)} · ${esc(z.art)} · Pos. ${esc(z.pos||'–')}</div></div>
   ${z.gesendet&&z.id?`<select data-zuordnen="${esc(z.uid)}|${esc(z.date)}|${esc(z.id)}" aria-label="Auftrag zuordnen"><option value="">Zuordnen…</option>${as.map(a=>`<option value="${esc(a.id)}">Pos. ${esc(a.pos)} ${esc(a.titel)}</option>`).join('')}</select>`:'<span class="badge">nicht gesendet</span>'}</div>`).join('')}</div>`:''}
  <h2>Rechnungen ohne Auftrag</h2><div class="list">${belegListe(ohne,k.id)}</div>
@@ -291,6 +293,7 @@ function renderAuftrag(){
   <div>${esc(k.nr)} · Pos. ${esc(a.pos)} ${statTag(a)}${a.fertig_am?` seit ${dDe(a.fertig_am)}`:''}</div>${a.beschreibung?`<div class="bem">${esc(a.beschreibung)}</div>`:''}
   <div class="btns"><button class="btn" data-tu="auftragBearb" data-id="${esc(a.id)}">Bearbeiten</button></div></div>
  ${offen?`<div class="actions gleich"><button class="big scan" data-tu="buchen" data-id="${esc(a.id)}">Stunden buchen</button><button class="big hand" data-tu="belegAuftrag" data-id="${esc(a.id)}">Rechnung ablegen</button></div><button class="big hand breit" data-tu="matNeu" data-id="${esc(a.id)}">Material eintragen</button>`:''}
+ ${unterlagenTeil(k.id,a)}
  <h2>${chef()?'Stunden':'Meine Stunden'}</h2><div class="konto"><div><b>${chef()&&!x?'…':fmtH(m.Werkstatt)}</b><span>Std. Werkstatt${zeit(m.Werkstatt)}</span></div><div><b>${chef()&&!x?'…':fmtH(m.Montage)}</b><span>Std. Montage${zeit(m.Montage)}</span></div></div>
  <h2>${chef()?'Material':'Mein Material'}</h2><div class="list">${materialVon(a).map(matKarte).join('')||(KD[k.id]?'<div class="empty">Noch kein Material eingetragen.</div>':'<p class="note">Lade…</p>')}</div>
  <h2>${chef()?'Rechnungen':'Meine Rechnungen'}</h2><div class="list">${belegListe(belegeVon(k.id,a.id),k.id)}</div>
@@ -387,14 +390,14 @@ function auftragBogen(kid,a){
   bogenZu();toast('Gespeichert');a?zeichne():show('auftrag',id);
  });
  zweimal('bogenDel',async()=>{online();
-  if(auswertungLeer(a))gut(await sb.from('auftraege').delete().eq('id',id));else throw eigen('Auf diesen Auftrag sind schon Stunden, Material oder Rechnungen gebucht.');
+  if(auswertungLeer(a))gut(await sb.from('auftraege').delete().eq('id',id));else throw eigen('Auf diesen Auftrag sind schon Stunden, Material, Rechnungen oder Fotos abgelegt.');
   B.auftraege=B.auftraege.filter(x=>x.id!==id);bSpeichern();bogenZu();toast('Auftrag gelöscht');show('kunde',kid)});
 }
 const auswertungLeer=a=>{const kd=KD[a.kunde_id];if(!kd||kd.fehler)throw eigen('Erst laden lassen, dann nochmal versuchen.');
- return!stundenVon(a.kunde_id).some(z=>z.auftrag?.id===a.id)&&!belegeVon(a.kunde_id,a.id).length&&!materialVon(a).length};
+ return!stundenVon(a.kunde_id).some(z=>z.auftrag?.id===a.id)&&!belegeVon(a.kunde_id,a.id).length&&!materialVon(a).length&&!unterlagenVon(a.kunde_id,a.id).length};
 
 /* ---------- Rechnungen: Warteschlange (funktioniert auch ohne Netz) ---------- */
-let Q=[],qLaeuft=false; // {id,uid,row,seiten:[{pfad,typ,blob,hoch}],fehler}
+let Q=[],qLaeuft=false; // {id,uid,tab ('unterlagen', sonst Rechnung),row,seiten:[{pfad,typ,blob,hoch}],fehler}
 const idb=()=>new Promise((ok,nein)=>{const r=indexedDB.open('betriebsheft',1);r.onupgradeneeded=()=>r.result.createObjectStore('belege',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>nein(r.error)});
 async function idbTu(modus,fn){const d=await idb();try{return await new Promise((ok,nein)=>{const t=d.transaction('belege',modus),r=fn(t.objectStore('belege'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>nein(t.error)})}finally{d.close()}}
 async function qLaden(){const wer=me;try{const l=await idbTu('readonly',s=>s.getAll());if(wer===me)Q=l.filter(q=>q.uid===me)}catch(e){console.warn(e)}}
@@ -413,8 +416,8 @@ async function belegeSenden(){
     if(r.error&&!/exists|duplicate/i.test(r.error.message||'')){e=r.error;break}
     s.hoch=true;
    }
-   if(!e){const r=await sb.from('belege').insert(q.row);if(r.error&&r.error.code!=='23505')e=r.error}
-   if(!e){await qDel(q.id);geaendert=true;const kd=KD[q.row.kunde_id];if(kd&&!kd.belege.some(b=>b.id===q.id))kd.belege.push(q.row);continue}
+   if(!e){const r=await sb.from(q.tab||'belege').insert(q.row);if(r.error&&r.error.code!=='23505')e=r.error}
+   if(!e){await qDel(q.id);geaendert=true;const l=KD[q.row.kunde_id]?.[q.tab||'belege'];if(l&&!l.some(b=>b.id===q.id))q.tab?l.unshift(q.row):l.push(q.row);continue}
    console.warn(e);
    const st=+(e.statusCode||e.status||0);
    if(/^(42501|23\d{3}|22\d{3})$/.test(e.code||'')||[400,403,413,415].includes(st)){ // endgültig abgelehnt
@@ -434,7 +437,9 @@ async function alsSeite(f){
  const m=Math.min(1,2000/Math.max(bmp.width,bmp.height)),cv=document.createElement('canvas');cv.width=Math.round(bmp.width*m);cv.height=Math.round(bmp.height*m);
  cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);bmp.close?.();
  const blob=await new Promise(ok=>cv.toBlob(ok,'image/jpeg',.82));if(!blob)throw eigen('Das Foto konnte nicht verarbeitet werden.');
- return{typ:'image/jpeg',blob};
+ // kleines Vorschaubild, damit die Übersicht ohne Nachladen der großen Fotos auskommt
+ const k=document.createElement('canvas'),q=Math.min(cv.width,cv.height);k.width=k.height=240;k.getContext('2d').drawImage(cv,(cv.width-q)/2,(cv.height-q)/2,q,q,0,0,240,240);
+ return{typ:'image/jpeg',blob,mini:k.toDataURL('image/jpeg',.6)};
 }
 const auftragOptionen=(kid,sel)=>`<option value="">Nur beim Kunden (ohne Auftrag)</option>`+auftraegeVon(kid).filter(a=>a.status==='offen'||a.id===sel||chef()).map(a=>`<option value="${esc(a.id)}" ${a.id===sel?'selected':''}>Pos. ${esc(a.pos)} ${esc(a.titel)}</option>`).join('');
 const belegFelder=(kid,b)=>`<div class="f"><label for="rAuf">Gehört zu</label><select id="rAuf">${auftragOptionen(kid,b.auftrag_id)}</select></div>
@@ -447,25 +452,37 @@ function belegWerte(){
  if(!$('rDatum').value)throw eigen('Bitte ein Datum eintragen.');
  return{auftrag_id:$('rAuf').value||null,lieferant:$('rLief').value.trim(),betrag,datum:$('rDatum').value,nr:$('rNr').value.trim(),bemerkung:$('rBem').value.trim()};
 }
-function belegBogen(kid,aid){
- const id=neueId(),k=kundeVon(kid);let seiten=[],urls=[];
- bogen('Rechnung ablegen',`<p class="note" style="margin:-6px 0 12px">${esc(k.name)} · ${esc(k.nr)}</p>
- <div class="two" style="margin-bottom:12px"><label class="scanbtn">Foto machen<input type="file" id="rFoto" accept="image/*" capture="environment"></label><label class="scanbtn hell">PDF / Datei<input type="file" id="rDatei" accept="application/pdf,image/*" multiple></label></div>
- <div class="seiten" id="rSeiten"></div>${belegFelder(kid,{auftrag_id:aid,datum:today()})}
- <p class="note" style="margin:-4px 0 12px">Betrag gerade nicht zur Hand? Einfach leer lassen und später nachtragen.</p>${knoepfe()}`);
+const SEITENWAHL=`<div class="two" style="margin-bottom:12px"><label class="scanbtn">Foto machen<input type="file" id="rFoto" accept="image/*" capture="environment"></label><label class="scanbtn hell">PDF / Datei<input type="file" id="rDatei" accept="application/pdf,image/*" multiple></label></div>
+ <div class="seiten" id="rSeiten"></div>`;
+/** Verbindet SEITENWAHL mit der Liste seiten; Rückgabe: weitere Dateien aufnehmen */
+function seitenWahl(seiten){
+ let urls=[];
  const zeig=()=>{urls.forEach(u=>URL.revokeObjectURL(u));urls=[];$('rSeiten').innerHTML=seiten.map((s,i)=>{let v='<span>PDF</span>';if(s.typ!=='application/pdf'){const u=URL.createObjectURL(s.blob);urls.push(u);v=`<img src="${u}" alt="Seite ${i+1}">`}
   return`<div>${v}<button type="button" data-weg="${i}" aria-label="Seite ${i+1} entfernen">×</button></div>`}).join('')};
  $('rSeiten').onclick=ev=>{const b=ev.target.closest('[data-weg]');if(b){seiten.splice(+b.dataset.weg,1);zeig()}};
- for(const x of['rFoto','rDatei'])$(x).onchange=async ev=>{const fs=[...ev.target.files];ev.target.value='';$('bogenOk').disabled=true;bogenMsg('');
-  try{for(const f of fs)seiten.push(await alsSeite(f))}catch(e){bogenMsg(e.eigen||'Datei konnte nicht gelesen werden.')}
-  if($('rSeiten')){zeig();$('bogenOk').disabled=false}};
+ const dazu=async fs=>{$('bogenOk').disabled=true;bogenMsg('');const el=$('rSeiten');
+  try{for(const f of fs)seiten.push(await alsSeite(f))}catch(e){if(el.isConnected)bogenMsg(e.eigen||'Datei konnte nicht gelesen werden.')}
+  if(el.isConnected){zeig();$('bogenOk').disabled=false}};
+ for(const x of['rFoto','rDatei'])$(x).onchange=ev=>{const fs=[...ev.target.files];ev.target.value='';dazu(fs)};
+ return dazu;
+}
+const mitPfad=(id,seiten)=>seiten.map((x,i)=>({...x,pfad:`${me}/${id}-${i+1}.${x.typ==='application/pdf'?'pdf':'jpg'}`}));
+async function inSchlange(q){
+ const fest=await qPut(q);if(!fest&&!navigator.onLine)throw eigen('Auf dem Handy ist kein Platz zum Zwischenspeichern. Bitte mit Netz nochmal versuchen.');
+ Q.push(q);
+}
+function belegBogen(kid,aid){
+ const id=neueId(),k=kundeVon(kid),seiten=[];
+ bogen('Rechnung ablegen',`<p class="note" style="margin:-6px 0 12px">${esc(k.name)} · ${esc(k.nr)}</p>
+ ${SEITENWAHL}${belegFelder(kid,{auftrag_id:aid,datum:today()})}
+ <p class="note" style="margin:-4px 0 12px">Betrag gerade nicht zur Hand? Einfach leer lassen und später nachtragen.</p>${knoepfe()}`);
+ seitenWahl(seiten);
  beiOk(async()=>{
   if(!seiten.length)throw eigen('Bitte erst ein Foto machen oder eine PDF wählen.');
   const w=belegWerte();
-  const s=seiten.map((x,i)=>({...x,pfad:`${me}/${id}-${i+1}.${x.typ==='application/pdf'?'pdf':'jpg'}`}));
+  const s=mitPfad(id,seiten);
   const q={id,uid:me,seiten:s,row:{id,kunde_id:kid,...w,created_by:me,dateien:s.map(({pfad,typ})=>({pfad,typ}))}};
-  const fest=await qPut(q);if(!fest&&!navigator.onLine)throw eigen('Auf dem Handy ist kein Platz zum Zwischenspeichern. Bitte mit Netz nochmal versuchen.');
-  Q.push(q);bogenZu();toast(navigator.onLine?'Rechnung abgelegt':'Gespeichert – wird mit Netz hochgeladen');
+  await inSchlange(q);bogenZu();toast(navigator.onLine?'Rechnung abgelegt':'Gespeichert – wird mit Netz hochgeladen');
   const da=(route.v==='auftrag'&&route.id===w.auftrag_id)||(route.v==='kunde'&&!w.auftrag_id);
   if(da)zeichne();else w.auftrag_id?show('auftrag',w.auftrag_id):show('kunde',kid);
   belegeSenden();
@@ -488,18 +505,76 @@ async function belegZeigen(id){
   sb.storage.from('belege').remove(pfade).then(r=>{if(r.error)console.warn(r.error)},()=>{});
   bogenZu();toast('Rechnung gelöscht');zeichne();
  });
+ dateienZeigen(b);
+}
+async function dateienZeigen(b){
  const el=$('rBild');
  try{
   const urls=b.wartet?b.wartet.seiten.map(s=>URL.createObjectURL(s.blob)):gut(await sb.storage.from('belege').createSignedUrls(b.dateien.map(d=>d.pfad),600)).map(x=>x.signedUrl);
   if(!el.isConnected)return;
   el.innerHTML=b.dateien.map((d,i)=>!urls[i]?'<p class="msg err">Datei nicht gefunden.</p>':d.typ==='application/pdf'?`<a class="scanbtn" target="_blank" rel="noopener" href="${esc(urls[i])}">PDF öffnen</a>`
-   :`<a target="_blank" rel="noopener" href="${esc(urls[i])}"><img src="${esc(urls[i])}" alt="Rechnung Seite ${i+1}"></a>`).join('');
+   :`<a target="_blank" rel="noopener" href="${esc(urls[i])}"><img src="${esc(urls[i])}" alt="Seite ${i+1}"></a>`).join('');
  }catch(e){if(el.isConnected)el.innerHTML=`<p class="msg err">${esc(fehlerText(e))}</p>`}
 }
 function belegBearbeiten(b){
  bogen('Rechnung bearbeiten',belegFelder(b.kunde_id,b)+knoepfe());
  beiOk(async()=>{const w=belegWerte();online();const neu=gut(await sb.from('belege').update(w).eq('id',b.id).select().single());
   const kd=KD[b.kunde_id];kd.belege=kd.belege.map(x=>x.id===b.id?neu:x);bogenZu();toast('Gespeichert');zeichne()});
+}
+
+/* ---------- Aufmaß, Fotos und Pläne (sehen alle Freigeschalteten) ---------- */
+const UART={aufmass:'Aufmaß',foto:'Foto',plan:'Plan / PDF'},U_MAX=6;
+let uZiel=null,uAlle=null;
+function unterlagenVon(kid,aid){const inQ=new Set(Q.map(q=>q.id));
+ return[...Q.filter(q=>q.tab==='unterlagen').map(q=>({...q.row,wartet:q})),...(KD[kid]?.unterlagen||[]).filter(u=>!inQ.has(u.id))].filter(u=>u.kunde_id===kid&&(aid===undefined||u.auftrag_id===aid))}
+function unterlagenTeil(kid,a){
+ const l=unterlagenVon(kid,a?.id),alle=uAlle===route.id||l.length<=U_MAX,darf=!a||a.status==='offen'||chef();
+ const kachel=u=>{const m=u.dateien.find(d=>d.mini?.startsWith('data:image/jpeg;base64,')),p=!a&&auftragVon(u.auftrag_id),n=u.dateien.length;
+  return`<button class="ubild" data-tu="uZeigen" data-id="${esc(u.id)}">${m?`<img src="${esc(m.mini)}" alt="">`:'<i>PDF</i>'}<b>${esc(u.bemerkung||UART[u.art])}</b><span>${u.wartet?.fehler?'<em class="rot">abgelehnt</em>':u.wartet?'wartet auf Netz':[u.bemerkung&&UART[u.art],p&&'Pos. '+esc(p.pos),n>1&&n+' Seiten'].filter(Boolean).join(' · ')}</span></button>`};
+ return`<h2>Aufmaß &amp; Fotos${l.length?` (${l.length})`:''}</h2>
+ ${l.length?`<div class="ugitter">${(alle?l:l.slice(0,U_MAX)).map(kachel).join('')}</div>${alle?'':`<button class="linkbtn" style="border:0;padding-left:0" data-tu="uAlle">Alle ${l.length} anzeigen</button>`}`:KD[kid]?'':'<p class="note">Lade…</p>'}
+ ${darf?`<div class="actions gleich" style="margin-top:${l.length?12:0}px"><button class="big hand flach" data-tu="uKamera" data-id="${esc(a?.id||'')}" data-kunde="${esc(kid)}">${I('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>')}Kamera</button><button class="big hand flach" data-tu="uWahl" data-id="${esc(a?.id||'')}" data-kunde="${esc(kid)}">${I('<path d="M6 3h8l4 4v14H6zM14 3v4h4M12 17v-6M9.500 13.500L12 11l2.500 2.500"/>')}PDF / Datei</button></div>`:''}`;
+}
+function uStart(feldId,aid,b){
+ const kid=b.dataset.kunde,offen=auftraegeVon(kid).filter(a=>a.status==='offen');
+ uZiel={kid,aid:aid||(offen.length===1?offen[0].id:null)};$(feldId).click(); // beim Kunden: einzigen offenen Auftrag vorschlagen
+}
+for(const x of['uKam','uDatei'])$(x).onchange=ev=>{const fs=[...ev.target.files];ev.target.value='';if(fs.length&&uZiel&&kundeVon(uZiel.kid))unterlageBogen(uZiel.kid,uZiel.aid,fs)};
+const unterlageFelder=(kid,u)=>`<div class="f"><label>Was ist das?</label><div class="chips klein" id="uArt" style="margin:0">${Object.entries(UART).map(([k,t])=>`<button type="button" data-tu="uArt" data-id="${k}" aria-pressed="${k===u.art}">${t}</button>`).join('')}</div></div>
+ <div class="f"><label for="uBem">Bemerkung / Maße (optional)</label><textarea id="uBem" placeholder="z. B. Nische 243 × 60 cm, Wand schief">${esc(u.bemerkung)}</textarea></div>
+ <div class="f"><label for="rAuf">Gehört zu</label><select id="rAuf">${auftragOptionen(kid,u.auftrag_id)}</select></div>`;
+const unterlageWerte=()=>({art:$('uArt').querySelector('[aria-pressed=true]').dataset.id,bemerkung:$('uBem').value.trim(),auftrag_id:$('rAuf').value||null});
+function unterlageBogen(kid,aid,dateien){
+ const id=neueId(),k=kundeVon(kid),seiten=[],pdf=dateien.every(f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name));
+ bogen('Aufmaß / Foto ablegen',`<p class="note" style="margin:-6px 0 12px">${esc(k.name)} · ${esc(k.nr)}</p><div id="uVorab">${SEITENWAHL}</div>${unterlageFelder(kid,{art:pdf?'plan':'foto',auftrag_id:aid})}${knoepfe()}`);
+ $('rFoto').parentElement.firstChild.textContent='Noch ein Foto';seitenWahl(seiten)(dateien);
+ beiOk(async()=>{
+  if(!seiten.length)throw eigen('Bitte erst ein Foto machen oder eine PDF wählen.');
+  const w=unterlageWerte(),s=mitPfad(id,seiten);
+  await inSchlange({id,uid:me,tab:'unterlagen',seiten:s,row:{id,kunde_id:kid,...w,created_by:me,created_at:new Date().toISOString(),dateien:s.map(({pfad,typ,mini})=>({pfad,typ,...(mini?{mini}:{})}))}});
+  bogenZu();toast(navigator.onLine?'Abgelegt':'Gespeichert – wird mit Netz hochgeladen');
+  if(route.v==='auftrag'&&route.id!==w.auftrag_id)w.auftrag_id?show('auftrag',w.auftrag_id):show('kunde',kid);else zeichne();
+  belegeSenden();
+ });
+}
+function unterlageZeigen(id){
+ const u=unterlagenVon(kundeDerSeite()).find(x=>x.id===id);if(!u)return;const a=auftragVon(u.auftrag_id),f=u.wartet?.fehler;
+ const darf=!u.wartet&&(chef()||(u.created_by===me&&(!a||a.status==='offen')));
+ bogen(UART[u.art],`<p class="note" style="margin:-6px 0 12px">${new Date(u.created_at).toLocaleDateString('de-DE')} · ${a?`Pos. ${esc(a.pos)} ${esc(a.titel)}`:'beim Kunden'}</p>${u.bemerkung?`<div class="bem" style="margin:0 0 12px">${esc(u.bemerkung)}</div>`:''}
+ ${f?`<div class="msg err">${esc(f)}</div>`:''}<div id="rBild" class="bild"><p class="note">Lade…</p></div>
+ <div class="msg err" id="bogenM" hidden></div><div class="sheetbtns"><button class="btn" data-tu="zu">Schließen</button>${darf?'<button class="btn pri" id="bogenOk">Bearbeiten</button>':''}${f?'<button class="btn pri" id="rNochmal">Nochmal senden</button>':''}</div>
+ ${darf||f?'<div class="sheetbtns"><button class="btn" id="bogenDel">Löschen</button></div>':''}`);
+ beiOk(async()=>{
+  bogen('Aufmaß / Foto bearbeiten',unterlageFelder(u.kunde_id,u)+knoepfe());
+  beiOk(async()=>{const w=unterlageWerte();online();const neu=gut(await sb.from('unterlagen').update(w).eq('id',id).select().single());
+   const kd=KD[u.kunde_id];kd.unterlagen=kd.unterlagen.map(x=>x.id===id?neu:x);bogenZu();toast('Gespeichert');zeichne()})});
+ if($('rNochmal'))$('rNochmal').onclick=async()=>{delete u.wartet.fehler;await qPut(u.wartet);bogenZu();zeichne();belegeSenden()};
+ zweimal('bogenDel',async()=>{
+  if(u.wartet)await qDel(id);else{online();if(!gut(await sb.from('unterlagen').delete().eq('id',id).select('id')).length)throw eigen('Dafür fehlt die Berechtigung.');
+   KD[u.kunde_id].unterlagen=KD[u.kunde_id].unterlagen.filter(x=>x.id!==id)}
+  sb.storage.from('belege').remove(u.dateien.map(d=>d.pfad)).then(r=>{if(r.error)console.warn(r.error)},()=>{});
+  bogenZu();toast('Gelöscht');zeichne()});
+ dateienZeigen(u);
 }
 
 /* ---------- Material aus der Preisliste ---------- */
@@ -628,6 +703,8 @@ async function setStatus(id,status){
 }
 const mitToast=fn=>async(id,b)=>{b.disabled=true;try{await fn(id)}catch(e){console.warn(e);toast(e.eigen||fehlerText(e))}b.disabled=false};
 const TU={
+ uKamera:(id,b)=>uStart('uKam',id,b),uWahl:(id,b)=>uStart('uDatei',id,b),uZeigen:unterlageZeigen,uArt:(n,b)=>b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b)),
+ uAlle:()=>{uAlle=route.id;zeichne()},
  liefWahl:(n,b)=>{$('rLief').value=n;b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))},
  matNeu:id=>matBogen(auftragVon(id)),matZeigen:id=>matBearbeiten(id),artNeu:()=>artikelBogen(),artWeg:artikelWeg,liefNeu,liefWeg,
  zu:bogenZu,zuPreisen:()=>{bogenZu();show('preise')},artBearb:id=>artikelBogen(B.artikel.find(x=>x.id===id)),neuLaden:()=>ladeKunde(kundeDerSeite()),drucken:()=>{if(DEMO)toast('In der Vorschau kann Drucken gesperrt sein – in der fertigen App geht es');window.print()},
