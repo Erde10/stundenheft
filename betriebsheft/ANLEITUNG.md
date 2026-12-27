@@ -38,8 +38,8 @@ alten Stundenheft, kann das Handy beide Apps beim Installieren verwechseln.
 - **Material aus der Preisliste** (Platten in m², Kante in m, Bänder in Stück …) wird im Auftrag über
   „Material eintragen“ gebucht. Der Preis wird dabei festgehalten; spätere Preisänderungen gelten nur für neue Einträge.
 - **Zeiten** zählen minutengenau.
-- **Aufmaß & Fotos** (Kamera oder PDF) liegen beim Auftrag oder beim Kunden. Der Kunde zeigt alle zusammen,
-  der Auftrag nur seine eigenen. Alle Freigeschalteten sehen sie; ändern und löschen kann nur, wer sie abgelegt hat, und der Chef.
+- **Aufmaß & Fotos** (Kamera oder PDF) liegen immer bei einer Position (Auftrag), so hat jede ihre eigenen.
+  Alle Freigeschalteten sehen sie; ändern und löschen kann nur, wer sie abgelegt hat, und der Chef.
 - **Stunden** zählen beim Auftrag, sobald der Mitarbeiter den Tag an den Chef gesendet hat.
   Fehlende Tage zeigt der Abschluss an. Eigene Stunden des Chefs zählen sofort.
 - **Auftrag beenden** zeigt Werkstatt- und Montagestunden, Material und Summe – zum Drucken oder Kopieren.

@@ -603,7 +603,7 @@ select v.name, v.gruppe, v.einheit, v.sort from (values
 create table if not exists public.unterlagen (
   id          uuid primary key,
   kunde_id    uuid not null references public.kunden on delete restrict,
-  auftrag_id  uuid,
+  auftrag_id  uuid not null,
   art         text not null default 'foto' check (art in ('aufmass','foto','plan')),
   bemerkung   text not null default '',
   dateien     jsonb not null check (jsonb_typeof(dateien) = 'array' and jsonb_array_length(dateien) > 0),
