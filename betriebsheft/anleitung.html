@@ -72,7 +72,8 @@ Mit der Handy-Kamera scannen</div></div></header>
 <script>
 const zeig=h=>{for(const x of['iphone','android'])document.getElementById(x).hidden=x!==h;document.querySelectorAll('.wahl button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.h===h))};
 document.querySelectorAll('.wahl button').forEach(b=>b.onclick=()=>zeig(b.dataset.h));
-if(/android/i.test(navigator.userAgent))zeig('android');
+const wunsch=new URLSearchParams(location.search).get('handy');
+zeig(wunsch==='android'||wunsch==='iphone'?wunsch:/android/i.test(navigator.userAgent)?'android':'iphone');
 </script>
 </body>
 </html>
