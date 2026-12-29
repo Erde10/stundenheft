@@ -26,6 +26,7 @@ Sobald der Ordner im Branch **main** liegt, läuft die App unter der Stundenheft
    die Materialpreise (die Liste ist vorbereitet, die Preise sind leer).
 3. Mitarbeiter nehmen ihr Stundenheft-Konto oder legen sich eins an. Der Chef schaltet sie unter **Chef → Team** frei
    („Darf Kunden und Aufträge sehen“) – vorher sehen sie keine Kundendaten.
+   Neue Anmeldungen stehen beim Chef auch auf der Startseite und lassen sich dort direkt freigeben.
 4. Installieren: Android über „App installieren“, iPhone über Teilen → „Zum Home-Bildschirm“.
 
 ## So hängt alles zusammen

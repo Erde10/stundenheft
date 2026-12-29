@@ -287,3 +287,5 @@ nav.bottom button[aria-current=true]{color:var(--akzent2)}
 .two>*{min-width:0}
 input[type=date],input[type=time],input[type=month]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;min-height:48px;text-align:left}
 input::-webkit-date-and-time-value{text-align:left;margin:0}
+.neu{border:2px solid var(--akzent);background:var(--panel);border-radius:14px;padding:14px;margin-bottom:14px}
+.neu .wer{border-top:1px solid var(--line);margin-top:12px;padding-top:12px;font-weight:700;overflow-wrap:anywhere}.neu .wer .note{margin:0 0 10px;font-weight:400}.neu .btn{white-space:normal;justify-content:center;text-align:center}.neu>.note{margin:12px 0 0}

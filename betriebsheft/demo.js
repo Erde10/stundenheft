@@ -21,7 +21,7 @@ function demoServer(){
  const auf=(id,k,pos,titel,beschreibung,status='offen',fertig_am=null)=>({id,kunde_id:k,pos,titel,beschreibung,status,fertig_am,created_at:jetzt()});
  const z=(id,aid,k,pos,art,von,bis,std,taet)=>{const x=T.kunden.find(y=>y.id===k);return{id,aid,kunde:x.name,kdnr:x.nr,pos,art,von,bis,std,taet}};
  const T={};
- T.profiles=[{id:ich,name:'Demo-Chef',email:'chef@beispiel.de',role:'chef',approved:true,settings:{}},{id:max,name:'Max Muster',email:'max@beispiel.de',role:'mitarbeiter',approved:true,settings:{}}];
+ T.profiles=[{id:ich,name:'Demo-Chef',email:'chef@beispiel.de',role:'chef',approved:true,settings:{}},{id:max,name:'Max Muster',email:'max@beispiel.de',role:'mitarbeiter',approved:true,settings:{}},{id:'demo-neu',name:'Nina Neu',email:'nina@beispiel.de',role:'mitarbeiter',approved:false,settings:{}}];
  T.kunden=[kunde(3,'Café Lindenhof','Marktplatz 4','70000','Musterstadt','0711 0000003','info@beispiel.de',''),
   kunde(2,'Familie Berger','Gartenweg 12','70000','Musterstadt','0711 0000002','berger@beispiel.de','Schlüssel beim Nachbarn, Hund im Haus'),
   kunde(1,'Muster Bau GmbH','Industriestr. 8','70001','Beispielheim','0711 0000001','buero@beispiel.de','Rechnung immer per E-Mail')];

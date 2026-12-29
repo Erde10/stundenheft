@@ -594,7 +594,7 @@ async function loadChef(from){
   team=pf.data;chefSince=since;
   const nm={};team.forEach(t=>nm[t.id]=t.name||t.email);
   const m={};for(const r of rp){(m[r.user_id]??={id:r.user_id,name:nm[r.user_id]||r.data.name||'Ohne Namen',tage:{}}).tage[r.date]=r.data}
-  emps=Object.values(m);renderChef();renderTeam();
+  emps=Object.values(m);renderChef();renderTeam();if(route.v==='start')renderStart();
  }catch(e){console.warn(e);toast('Chef-Ansicht konnte nicht laden')}
 }
 function startChef(){
@@ -632,7 +632,7 @@ setInterval(()=>{if(me&&(running()||cur===today())){render();if(route.v==='start
 $('team').addEventListener('change',async ev=>{
  const fr=ev.target.closest('[data-frei]');
  if(fr){const r=await sb.from('profiles').update({approved:fr.checked}).eq('id',fr.closest('.tm-row').dataset.id);
-  if(r.error){fr.checked=!fr.checked;toast('Konnte nicht speichern')}else toast(fr.checked?'Freigeschaltet':'Zugriff entzogen');loadChef();return}
+  if(r.error){fr.checked=!fr.checked;toast('Konnte nicht speichern')}else{if(!fr.checked)leuteAblehnen(fr.closest('.tm-row').dataset.id);toast(fr.checked?'Freigeschaltet':'Zugriff entzogen')}loadChef();return}
  const sel=ev.target.closest('[data-role]');if(!sel)return;const id=sel.closest('.tm-row').dataset.id;
  const r=await sb.from('profiles').update({role:sel.value}).eq('id',id);
  if(r.error){toast(r.error.message.includes('mindestens')?'Es muss mindestens einen Chef geben':'Rolle konnte nicht geändert werden');loadChef();return}

@@ -143,6 +143,7 @@ function zeige(){
  $('kopf').textContent=KOPF[v];
  $('stdKopf').classList.toggle('nurDatum',v==='chef');
  if(v==='chef'){renderChef();loadChef()}else if(v==='heute'||v==='bericht')render();
+ if(v==='start'&&chef()&&!$('navChef').hidden)loadChef(); // zeigt neue Anmeldungen
  zeichne();window.scrollTo(0,0);
 }
 function zurueck(){
@@ -180,10 +181,21 @@ function hinweis(){
 const auftragKarte=(a,mitKunde)=>{const k=kundeVon(a.kunde_id);
  return`<button class="card" data-go="auftrag|${esc(a.id)}"><div><div class="k">${esc(mitKunde?k?.name:auftragName(a))}</div><div class="m">${mitKunde?esc(k?.nr)+' · ':''}Pos. ${esc(a.pos)}${mitKunde&&a.titel?' · '+esc(a.titel):''}</div></div><div class="re">${statTag(a)}</div></button>`};
 const I=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+/** Neu registriert und vom Chef noch nicht entschieden (settings.abgelehnt = ausgeblendet) */
+const neueLeute=()=>chef()?team.filter(t=>t.role!=='chef'&&!t.approved&&!(S.settings.abgelehnt||[]).includes(t.id)):[];
+function neueLeuteTeil(){
+ const l=neueLeute();if(!l.length)return'';
+ return`<div class="neu"><b>${l.length===1?'1 neuer Mitarbeiter wartet':l.length+' neue Mitarbeiter warten'} auf Freigabe</b>${l.map(t=>`<div class="wer"><div>${esc(t.name||'Ohne Namen')}</div><div class="note">${esc(t.email||'')}</div><div class="actions gleich"><button class="btn" data-tu="leuteNein" data-id="${esc(t.id)}">Nicht freigeben</button><button class="btn pri" data-tu="leuteJa" data-id="${esc(t.id)}">Freigeben</button></div></div>`).join('')}<p class="note">Freigegebene sehen Kunden, Aufträge und Fotos. Gib nur Leute frei, die du kennst.</p></div>`;
+}
+async function leuteJa(id){
+ online();const r=gut(await sb.from('profiles').update({approved:true}).eq('id',id).select('id'));if(!r.length)throw eigen('Konnte nicht freigeben.');
+ const t=team.find(x=>x.id===id);if(t)t.approved=true;toast((t?.name||'Mitarbeiter')+' ist freigegeben');renderTeam();renderStart();
+}
+function leuteAblehnen(id){S.settings.abgelehnt=[...new Set([...(S.settings.abgelehnt||[]),id])];putSettings()}
 function renderStart(){
  const r=running(),offen=B.auftraege.filter(a=>a.status==='offen'&&kundeVon(a.kunde_id)),fertig=chef()?B.auftraege.filter(a=>a.status==='fertig'&&kundeVon(a.kunde_id)):[];
  const c=dayCalc(today());
- $('v-start').innerHTML=`${hinweis()}
+ $('v-start').innerHTML=`${hinweis()}${neueLeuteTeil()}
  <div class="kacheln">
   <button class="kachel haupt" data-tu="stunden">${I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}<b>${r?'Läuft: '+esc(r.kunde||'Auftrag'):'Stunden buchen'}</b><span>${r?'seit '+esc(r.start)+' Uhr':'heute '+fmtH(c.net)+' Std.'}</span></button>
   <button class="kachel" data-tu="belegWahl">${I('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>')}<b>Rechnung ablegen</b><span>Foto oder PDF</span></button>
@@ -700,6 +712,7 @@ async function setStatus(id,status){
 }
 const mitToast=fn=>async(id,b)=>{b.disabled=true;try{await fn(id)}catch(e){console.warn(e);toast(e.eigen||fehlerText(e))}b.disabled=false};
 const TU={
+ leuteJa:mitToast(leuteJa),leuteNein:id=>{leuteAblehnen(id);toast('Nicht freigegeben – geht später noch unter Chef → Team');renderStart()},
  uKamera:id=>uStart('uKam',id),uWahl:id=>uStart('uDatei',id),uZeigen:unterlageZeigen,uArt:(n,b)=>b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b)),
  uAlle:()=>{uAlle=route.id;zeichne()},
  liefWahl:(n,b)=>{$('rLief').value=n;b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))},
