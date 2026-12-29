@@ -283,3 +283,7 @@ nav.bottom button[aria-current=true]{color:var(--akzent2)}
 .ubild b,.ubild span{padding:0 8px;font-size:13px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ubild b{margin-top:6px;font-size:14px}.ubild span{color:var(--mute)}.ubild em{font-style:normal}
 .big.flach{min-height:56px;font-size:16px}.big.flach svg{width:24px;height:24px;color:var(--akzent2)}
 .sheet .bem{overflow-wrap:anywhere}
+/* iPhone: Datums- und Zeitfelder haben dort eine eigene Mindestbreite und ragen sonst ins Nachbarfeld */
+.two>*{min-width:0}
+input[type=date],input[type=time],input[type=month]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;min-height:48px;text-align:left}
+input::-webkit-date-and-time-value{text-align:left;margin:0}
