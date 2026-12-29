@@ -1,5 +1,7 @@
 -- =====================================================================
--- Betriebsheft – Datenbank einrichten (eigenes, neues Supabase-Projekt)
+-- Betriebsheft – Datenbank einrichten
+-- Geht im bestehenden Stundenheft-Projekt (Konten und Stunden bleiben erhalten)
+-- und genauso in einem neuen, leeren Supabase-Projekt.
 -- In Supabase: links "SQL Editor" -> "New query" -> alles einfügen -> "Run".
 -- Kann gefahrlos mehrmals ausgeführt werden.
 -- =====================================================================
@@ -16,6 +18,9 @@ create table if not exists public.profiles (
   settings    jsonb not null default '{}'::jsonb,
   created_at  timestamptz not null default now()
 );
+
+-- Bestehendes Stundenheft: Feld nachrüsten. Kundendaten sieht erst, wen der Chef freischaltet.
+alter table public.profiles add column if not exists approved boolean not null default false;
 
 create table if not exists public.entries (
   id          text primary key,

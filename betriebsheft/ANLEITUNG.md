@@ -1,32 +1,30 @@
 # Betriebsheft – Einrichtung
 
-Das Betriebsheft ist ein eigenständiges Programm mit eigener Datenbank. Es braucht das alte
-Stundenheft nicht; die Stundenerfassung ist eingebaut.
+Das Betriebsheft ist ein eigenständiges Programm, die Stundenerfassung ist eingebaut.
+Für den Anfang nutzt es **denselben Server (Supabase) wie das Stundenheft**. Konten, Passwörter und
+Stunden sind dadurch schon da. Später kann es auf einen eigenen Server umziehen.
 
-Solange in `config.js` nichts eingetragen ist, läuft die App als **Demo** mit Beispieldaten.
+Mit `?demo` hinter der Adresse startet eine Demo mit Beispieldaten.
 
-## 1. Neuen Server anlegen (Supabase)
-1. **supabase.com** → **New project**, Name z. B. `Betriebsheft`, Region **Central EU (Frankfurt)**.
-   Nicht das alte Stundenheft-Projekt verwenden.
+## 1. Datenbank erweitern (einmalig)
+1. In **supabase.com** das vorhandene Stundenheft-Projekt öffnen.
 2. **SQL Editor** → **New query** → kompletten Inhalt von `datenbank-einrichten.sql` einfügen → **Run**.
-   Es muss „Success“ erscheinen. Der Speicher für Rechnungen (Bucket `belege`) wird dabei mit angelegt.
-3. **Authentication** → **Sign In / Providers** → **Email**: **Confirm email** ausschalten → **Save**.
-4. **Project Settings** → **API**: **Project URL** und den **publishable** (bzw. **anon public**) Schlüssel
-   in `config.js` eintragen. **Niemals** den `secret`- bzw. `service_role`-Schlüssel verwenden.
+   Es muss „Success“ erscheinen. Vorhandene Konten und Stunden bleiben erhalten.
 
-## 2. App ins Internet stellen
-Der Ordner `betriebsheft` ist komplett und kann auf jeden Webspace mit https oder in ein eigenes
-GitHub-Repository (Settings → Pages) gelegt werden. Danach den Link in Supabase unter
-**Authentication** → **URL Configuration** → **Site URL** eintragen.
+## 2. App öffnen
+Sobald der Ordner im Branch **main** liegt, läuft die App unter der Stundenheft-Adresse mit `/betriebsheft/` dahinter.
 
-Am besten eine **eigene Adresse** (eigenes Repository) nehmen. Liegt die App als Unterordner unter dem
-alten Stundenheft, kann das Handy beide Apps beim Installieren verwechseln.
+- Ab dann nur noch **eine** der beiden Apps zum Stundenbuchen verwenden: Das alte Stundenheft rechnet
+  in Viertelstunden, das Betriebsheft minutengenau, und beide greifen auf dieselben Stunden zu.
+- Lässt sich das Betriebsheft auf Android nicht installieren, weil sich das alte Stundenheft öffnet:
+  im Stundenheft unter Optionen prüfen, dass „Alles gespeichert“ steht, dann die alte App deinstallieren.
 
 ## 3. Loslegen
-1. **Der Chef zuerst:** Link öffnen → Konto anlegen. Wer sich als Erstes registriert, ist Chef.
+1. Mit dem **Stundenheft-Konto** anmelden. Wer dort Chef ist, ist es auch hier.
+   (Auf einem neuen, leeren Server: Wer sich als Erstes registriert, ist Chef.)
 2. **Optionen → Stundensätze** für Werkstatt und Montage eintragen, dann unter **Optionen → Preise und Lieferanten pflegen**
    die Materialpreise (die Liste ist vorbereitet, die Preise sind leer).
-3. Mitarbeiter legen sich selbst ein Konto an. Der Chef schaltet sie unter **Chef → Team** frei
+3. Mitarbeiter nehmen ihr Stundenheft-Konto oder legen sich eins an. Der Chef schaltet sie unter **Chef → Team** frei
    („Darf Kunden und Aufträge sehen“) – vorher sehen sie keine Kundendaten.
 4. Installieren: Android über „App installieren“, iPhone über Teilen → „Zum Home-Bildschirm“.
 
@@ -56,3 +54,11 @@ alten Stundenheft, kann das Handy beide Apps beim Installieren verwechseln.
 - Kostenlose Supabase-Projekte haben begrenzten Speicher, pausieren bei längerer Nichtnutzung und haben
   keine automatische Sicherung. Für den echten Betrieb besser den bezahlten Tarif nehmen.
 - Kunden- und Zeitdaten sind personenbezogen (DSGVO): mit Supabase einen Auftragsverarbeitungsvertrag abschließen.
+
+## Später auf einen eigenen Server umziehen
+- **Einfachster Weg:** dasselbe Supabase-Projekt auf den bezahlten Tarif umstellen. Dann muss nichts umziehen.
+- **Anderes Supabase-Projekt oder eigener Server mit Supabase:** Datenbank (mit Konten) und die Dateien aus
+  dem Speicher `belege` kopieren, dann in `config.js` Adresse und Schlüssel ändern. Während des Umzugs darf
+  niemand buchen; vorher auf allen Handys prüfen, dass unter Optionen „Alles gespeichert“ steht und nichts
+  mehr auf das Hochladen wartet. Danach müssen sich alle einmal neu anmelden.
+- Ein einfacher Webspace reicht für die Datenbank nicht aus.

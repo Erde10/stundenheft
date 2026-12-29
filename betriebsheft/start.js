@@ -1,6 +1,6 @@
 'use strict';
 /* App starten – wird als letztes geladen */
-const DEMO=!CFG.url||!CFG.key;
+const DEMO=!CFG.url||!CFG.key||new URLSearchParams(location.search).has('demo');
 if(DEMO){
  const d=demoServer();sb=d.sb;$('demo').hidden=false;
  onLogin({user:{id:d.ich,email:'chef@beispiel.de'}});

@@ -1,5 +1,5 @@
 'use strict';
-/* Demo-Modus: läuft, solange in config.js kein Server eingetragen ist.
+/* Demo-Modus: läuft, wenn in config.js kein Server eingetragen ist oder ?demo hinter der Adresse steht.
    Ersetzt Supabase durch erfundene Beispieldaten im Arbeitsspeicher – nach dem Neuladen ist alles wieder wie am Anfang. */
 const DEMO_LIEFERANTEN=["Stadelbauer", "ZTG", "Häfele", "OPO", "ASAL", "Speedmaster", "Maier + Kaufmann", "Carl Götz", "Habisreutinger", "Würth"];
 // Preise sind erfundene Beispiele
