@@ -409,8 +409,8 @@ revoke all on public.kunden, public.auftraege, public.abschluesse, public.belege
 grant execute on function public.is_aktiv(), public.auftrag_offen(uuid) to authenticated;
 
 -- ---------- Stunden eines Kunden für die Auswertung (nur Chef) ----------
--- gesendet = true:  Zeile aus einem Tagesbericht
--- gesendet = false: gebucht, aber der Tag wurde noch nicht an den Chef gesendet
+-- Es zählt immer die Buchung selbst (sofort, auch ohne Tagesbericht). Eine Berichtszeile zählt nur,
+-- wenn es die Buchung dazu nicht mehr gibt. gesendet = steht schon in einem Tagesbericht.
 create or replace function public.kunde_stunden(kid uuid)
 returns table (user_id uuid, name text, date date, gesendet boolean, r jsonb)
 language plpgsql stable security definer set search_path = public as $$
@@ -420,24 +420,35 @@ begin
   select regexp_replace(k.nr, '\D', '', 'g') into ziffern from public.kunden k where k.id = kid;
   if ziffern is null then return; end if;
   return query
-    select b.user_id, coalesce(nullif(p.name, ''), p.email, ''), b.date, true, z.r
-      from public.reports b
-      join public.profiles p on p.id = b.user_id
-      cross join lateral jsonb_array_elements(
-        case when jsonb_typeof(b.data->'rows') = 'array' then b.data->'rows' else '[]'::jsonb end) as z(r)
-     where case when coalesce(z.r->>'aid', '') <> ''
-             then exists (select 1 from public.auftraege a where a.id::text = z.r->>'aid' and a.kunde_id = kid)
-             else regexp_replace(coalesce(z.r->>'kdnr', ''), '\D', '', 'g') = ziffern end
-    union all
-    select e.user_id, coalesce(nullif(p.name, ''), p.email, ''), e.date, false,
-           jsonb_build_object('id', e.id, 'aid', e.data->>'aid', 'kdnr', e.data->>'kdnr', 'pos', e.data->>'pos', 'art', e.data->>'art')
-      from public.entries e
-      join public.profiles p on p.id = e.user_id
-     where coalesce(e.data->>'del', 'false') <> 'true'
-       and not exists (select 1 from public.reports b where b.user_id = e.user_id and b.date = e.date)
-       and case when coalesce(e.data->>'aid', '') <> ''
-             then exists (select 1 from public.auftraege a where a.id::text = e.data->>'aid' and a.kunde_id = kid)
-             else regexp_replace(coalesce(e.data->>'kdnr', ''), '\D', '', 'g') = ziffern end;
+    with zeilen as (
+      select b.user_id as u, b.date as d, z.r
+        from public.reports b
+        cross join lateral jsonb_array_elements(
+          case when jsonb_typeof(b.data->'rows') = 'array' then b.data->'rows' else '[]'::jsonb end) as z(r)
+    ), alle as (
+      select e.user_id as u, e.date as d, z.r is not null as g,
+             jsonb_build_object('live', true, 'id', e.id,
+               'aid', coalesce(nullif(e.data->>'aid', ''), z.r->>'aid'), -- Zuordnung durch den Chef steht im Bericht
+               'kdnr', e.data->>'kdnr', 'pos', e.data->>'pos', 'art', e.data->>'art',
+               'start', e.data->'start', 'end', e.data->'end', 'hours', e.data->'hours', 'tasks', e.data->'tasks', 'note', e.data->'note',
+               'pausen', t.data->'pauses',
+               'eins', jsonb_build_object('bf', p.settings->'bf', 'bfMin', p.settings->'bfMin', 'mi', p.settings->'mi', 'miMin', p.settings->'miMin')) as r
+        from public.entries e
+        join public.profiles p on p.id = e.user_id
+        left join public.days t on t.user_id = e.user_id and t.date = e.date
+        left join lateral (select x.r from zeilen x where x.u = e.user_id and x.d = e.date and x.r->>'id' = e.id limit 1) z on true
+       where coalesce(e.data->>'del', 'false') <> 'true'
+      union all
+      select x.u, x.d, true, x.r from zeilen x
+       where not exists (select 1 from public.entries e where e.user_id = x.u
+                            and (e.id = x.r->>'id' or (x.r->>'id' is null and e.date = x.d)))
+    )
+    select a.u, coalesce(nullif(p.name, ''), p.email, ''), a.d, a.g, a.r
+      from alle a
+      join public.profiles p on p.id = a.u
+     where case when coalesce(a.r->>'aid', '') <> ''
+             then exists (select 1 from public.auftraege f where f.id::text = a.r->>'aid' and f.kunde_id = kid)
+             else regexp_replace(coalesce(a.r->>'kdnr', ''), '\D', '', 'g') = ziffern end;
 end $$;
 revoke all on function public.kunde_stunden(uuid) from public, anon;
 grant execute on function public.kunde_stunden(uuid) to authenticated;

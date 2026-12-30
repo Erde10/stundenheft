@@ -64,8 +64,8 @@ async function betriebLaden(){
  if(KD[route.id]||route.v==='kunde'||route.v==='auftrag'||route.v==='abschluss')ladeKunde(kundeDerSeite());
 }
 const kundeDerSeite=()=>route.v==='kunde'?route.id:auftragVon(route.id)?.kunde_id;
-async function ladeKunde(kid){
- if(!kid||!sb||!me)return;const wer=me;
+async function ladeKunde(kid,still){
+ if(!kid||!sb||!me)return;const wer=me,vorher=still&&JSON.stringify(KD[kid]);
  try{
   if(chef())await flush();
   const ids=auftraegeVon(kid).filter(a=>a.status!=='offen').map(a=>a.id);
@@ -81,8 +81,10 @@ async function ladeKunde(kid){
   const mpx=new Map(mp.map(p=>[p.material_id,p.preis]));
   KD[kid]={belege:be,unterlagen:un,material:ma.map(m=>({...m,preis:mpx.get(m.id)??null})),stunden:st,abschluss:Object.fromEntries(ab.data.map(x=>[x.auftrag_id,x.data]))};
  }catch(e){console.warn(e);KD[kid]={belege:[],unterlagen:[],material:[],stunden:[],abschluss:{},...KD[kid],fehler:true}}
- if(kundeDerSeite()===kid)zeichne();
+ if(kundeDerSeite()===kid&&JSON.stringify(KD[kid])!==vorher)zeichne();
 }
+// Offene Kunden-/Auftragsseite beim Chef aktuell halten, damit Buchungen der anderen von selbst erscheinen
+setInterval(()=>{if(me&&chef()&&navigator.onLine&&document.visibilityState==='visible'&&$('bogen').hidden&&$('sheet').hidden&&!/SELECT|INPUT/.test(document.activeElement?.tagName))ladeKunde(kundeDerSeite(),true)},20000);
 function fehlerText(e){
  const m=e?.message||'';
  return !navigator.onLine||/fetch|network|load failed/i.test(m)?'Kein Netz – bitte später nochmal versuchen'
@@ -244,8 +246,8 @@ function renderKunde(){
   <div class="btns">${k.telefon?`<a class="btn" href="tel:${esc(k.telefon.replace(/[^\d+]/g,''))}">Anrufen</a>`:''}${k.email?`<a class="btn" href="mailto:${encodeURIComponent(k.email).replace(/%40/g,'@')}">E-Mail</a>`:''}${adr.length?`<a class="btn" target="_blank" rel="noopener" href="${esc(wegLink(k))}">Karte</a>`:''}<button class="btn" data-tu="kundeBearb" data-id="${esc(k.id)}">Bearbeiten</button></div></div>
  <h2>Aufträge</h2><div class="list">${as.map(a=>auftragKarte(a)).join('')||'<div class="empty">Noch kein Auftrag bei diesem Kunden.</div>'}</div>
  <div class="btns"><button class="btn pri" data-tu="auftragNeu" data-id="${esc(k.id)}">+ Neue Position / Auftrag</button></div>
- ${lose.length?`<h2>Stunden ohne passende Position</h2><p class="note" style="margin:-4px 0 10px">Diese Buchungen laufen auf die Kundennummer, passen aber zu keinem Auftrag.</p><div class="list">${lose.map(z=>`<div class="card"><div><div class="k">${esc(z.wer)} · ${z.min==null?'?':fmtH(z.min)} Std.</div><div class="m">${dDe(z.date)} · ${esc(z.art)} · Pos. ${esc(z.pos||'–')}</div></div>
-  ${z.gesendet&&z.id?`<select data-zuordnen="${esc(z.uid)}|${esc(z.date)}|${esc(z.id)}" aria-label="Auftrag zuordnen"><option value="">Zuordnen…</option>${as.map(a=>`<option value="${esc(a.id)}">Pos. ${esc(a.pos)} ${esc(a.titel)}</option>`).join('')}</select>`:'<span class="badge">nicht gesendet</span>'}</div>`).join('')}</div>`:''}
+ ${lose.length?`<h2>Stunden ohne passende Position</h2><p class="note" style="margin:-4px 0 10px">Diese Buchungen laufen auf die Kundennummer, passen aber zu keinem Auftrag.</p><div class="list">${lose.map(z=>`<div class="card"><div><div class="k">${esc(z.wer)} · ${z.min==null?'läuft gerade':fmtH(z.min)+' Std.'}</div><div class="m">${dDe(z.date)} · ${esc(z.art)} · Pos. ${esc(z.pos||'–')}</div></div>
+  ${z.gesendet&&z.id?`<select data-zuordnen="${esc(z.uid)}|${esc(z.date)}|${esc(z.id)}" aria-label="Auftrag zuordnen"><option value="">Zuordnen…</option>${as.map(a=>`<option value="${esc(a.id)}">Pos. ${esc(a.pos)} ${esc(a.titel)}</option>`).join('')}</select>`:'<span class="badge">Tag noch nicht gesendet</span>'}</div>`).join('')}</div>`:''}
  <h2>Rechnungen ohne Auftrag</h2><div class="list">${belegListe(ohne,k.id)}</div>
  <div class="btns"><button class="btn" data-tu="belegKunde" data-id="${esc(k.id)}">Rechnung ablegen</button></div>
  <p class="note">Rechnungen zu einem Auftrag findest du beim jeweiligen Auftrag.</p>`;
@@ -256,13 +258,17 @@ $('v-kunde').addEventListener('change',async ev=>{
  ladeKunde(route.id);
 });
 
-/* Stunden aus Tagesberichten (alle) + eigene noch nicht gesendete */
+/* Alle Stunden auf einen Kunden: direkt aus der Buchung, sonst (Buchung nicht mehr da) aus dem Tagesbericht */
 function stundenVon(kid){
  const as=auftraegeVon(kid);
  return(KD[kid]?.stunden||[]).map(x=>{const r=x.r;
-  const z={uid:x.user_id,wer:x.name,date:x.date,gesendet:x.gesendet,id:r.id,art:r.art||'',pos:r.pos||'',taet:r.taet||'',min:x.gesendet?(r.min!=null?+r.min:(+r.std||0)*60):null,auftrag:passt(r,as)};
-  if(!x.gesendet&&x.user_id===me){const e=S.entries[r.id],t=e&&dayCalc(x.date).rows.find(t=>t.e.id===r.id);
-   if(t){z.taet=taskStr(e);z.laeuft=!!(e.start&&!e.end&&e.hours==null);if(!z.laeuft)z.min=t.min}}
+  const z={uid:x.user_id,wer:x.name,date:x.date,gesendet:x.gesendet,id:r.id,art:r.art||'',pos:r.pos||'',taet:r.taet||'',min:!r.live?(r.min!=null?+r.min:(+r.std||0)*60):null,auftrag:passt(r,as)};
+  if(r.live){
+   const ich=x.user_id===me&&S.entries[r.id],e=ich&&!ich.del?ich:r,s={...DEF_SETTINGS};
+   for(const k in r.eins||{})if(r.eins[k]!=null&&r.eins[k]!=='')s[k]=r.eins[k];
+   const pausen=e===ich?dayObj(x.date).pauses:r.pausen||[{start:s.bf,min:+s.bfMin||15,on:true},{start:s.mi,min:+s.miMin||30,on:true}];
+   z.taet=taskStr(e);z.laeuft=!!(e.start&&!e.end&&e.hours==null);z.seit=e.start;if(!z.laeuft)z.min=entryMin(e,pausen,null);
+  }
   return z});
 }
 const meineMin=a=>{const nr=ziff(kundeVon(a.kunde_id)?.nr),as=auftraegeVon(a.kunde_id);let m={Montage:0,Werkstatt:0};
@@ -282,9 +288,8 @@ function auswertung(a){
  const mat=materialVon(a),sMat=cent(mat.reduce((s,m)=>s+(mSumme(m)||0),0)),material=cent(sBeleg+sMat);
  const vollst=(eWerk!=null||!werk)&&(eMon!=null||!mon);
  const fehlt=[];
- const wer=[...new Set(z.filter(x=>x.min==null&&!x.laeuft).map(x=>`${x.wer} ${dDe(x.date).slice(0,6)}`))];
- if(z.some(x=>x.laeuft))fehlt.push('Auf diesem Auftrag läuft gerade noch deine Zeit – erst im Stundenheft beenden.');
- if(wer.length)fehlt.push(`Nicht mitgezählt, weil der Tag noch nicht an den Chef gesendet wurde: ${wer.join(', ')}`);
+ const laeuft=z.filter(x=>x.laeuft);
+ if(laeuft.length)fehlt.push(`Zeit läuft noch und zählt erst nach dem Beenden: ${laeuft.map(x=>`${x.wer} (${dDe(x.date).slice(0,6)} seit ${x.seit})`).join(', ')}`);
  const oB=belege.filter(b=>b.betrag==null).length;if(oB)fehlt.push(`${oB} Rechnung(en) ohne Betrag`);
  const oP=mat.filter(m=>m.preis==null).length;if(oP)fehlt.push(`${oP} Material-Eintrag/Einträge ohne Preis – im Auftrag antippen und Preis eintragen`);
  if(belege.some(b=>b.wartet))fehlt.push('Mindestens eine Rechnung ist noch nicht hochgeladen.');
@@ -293,8 +298,16 @@ function auswertung(a){
  if(a.status!=='offen'&&ab&&(Math.round(ab.werk)!==Math.round(werk)||Math.round(ab.mon)!==Math.round(mon)||cent(ab.material)!==material))
   fehlt.push(`Seit dem Beenden hat sich etwas geändert (damals: Werkstatt ${fmtH(ab.werk)} Std., Montage ${fmtH(ab.mon)} Std., Material ${eur(ab.material)})`);
  const tage=zeilen.map(x=>x.date).sort();
- return{zeilen:zeilen.sort((x,y)=>x.date.localeCompare(y.date)||x.wer.localeCompare(y.wer)),werk,mon,satz,eWerk,eMon,belege,sBeleg,mat,sMat,material,fehlt,vollst,arbeit:cent((eWerk||0)+(eMon||0)),
+ return{laeuft,zeilen:zeilen.sort((x,y)=>x.date.localeCompare(y.date)||x.wer.localeCompare(y.wer)),werk,mon,satz,eWerk,eMon,belege,sBeleg,mat,sMat,material,fehlt,vollst,arbeit:cent((eWerk||0)+(eMon||0)),
   gesamt:cent((eWerk||0)+(eMon||0)+material),von:tage[0],bis:tage[tage.length-1]};
+}
+/** Nur für Chefs: wer wann wie lange – neueste zuerst, ältere eingeklappt */
+function werHatGearbeitet(x){
+ const m=new Map();
+ for(const z of x.zeilen){const k=[z.uid,z.date,z.art].join('|'),g=m.get(k);g?g.min+=z.min:m.set(k,{...z})}
+ const karte=(z,re)=>`<div class="wzeile"><div><b>${esc(z.wer)}</b><span>${dDe(z.date)} · ${esc(z.art)}</span></div><div class="h">${re}</div></div>`;
+ const l=[...x.laeuft.map(z=>karte(z,`läuft seit ${esc(z.seit)}`)),...[...m.values()].sort((a,b)=>b.date.localeCompare(a.date)||a.wer.localeCompare(b.wer)).map(z=>karte(z,fmtH(z.min)+' Std.'))];
+ return l.length?`<div class="wer-liste">${l.slice(0,5).join('')}${l.length>5?`<details><summary>${l.length-5} weitere anzeigen</summary>${l.slice(5).join('')}</details>`:''}</div>`:'';
 }
 function renderAuftrag(){
  const a=auftragVon(route.id),k=a&&kundeVon(a.kunde_id),el=$('v-auftrag');
@@ -305,7 +318,7 @@ function renderAuftrag(){
   <div class="btns"><button class="btn" data-tu="auftragBearb" data-id="${esc(a.id)}">Bearbeiten</button></div></div>
  ${offen?`<div class="actions gleich"><button class="big scan" data-tu="buchen" data-id="${esc(a.id)}">Stunden buchen</button><button class="big hand" data-tu="belegAuftrag" data-id="${esc(a.id)}">Rechnung ablegen</button></div><button class="big hand breit" data-tu="matNeu" data-id="${esc(a.id)}">Material eintragen</button>`:''}
  ${unterlagenTeil(a)}
- <h2>${chef()?'Stunden':'Meine Stunden'}</h2><div class="konto"><div><b>${chef()&&!x?'…':fmtH(m.Werkstatt)}</b><span>Std. Werkstatt${zeit(m.Werkstatt)}</span></div><div><b>${chef()&&!x?'…':fmtH(m.Montage)}</b><span>Std. Montage${zeit(m.Montage)}</span></div></div>
+ <h2>${chef()?'Stunden':'Meine Stunden'}</h2><div class="konto"><div><b>${chef()&&!x?'…':fmtH(m.Werkstatt)}</b><span>Std. Werkstatt${zeit(m.Werkstatt)}</span></div><div><b>${chef()&&!x?'…':fmtH(m.Montage)}</b><span>Std. Montage${zeit(m.Montage)}</span></div></div>${x?werHatGearbeitet(x):''}
  <h2>${chef()?'Material':'Mein Material'}</h2><div class="list">${materialVon(a).map(matKarte).join('')||(KD[k.id]?'<div class="empty">Noch kein Material eingetragen.</div>':'<p class="note">Lade…</p>')}</div>
  <h2>${chef()?'Rechnungen':'Meine Rechnungen'}</h2><div class="list">${belegListe(belegeVon(k.id,a.id),k.id)}</div>
  ${chef()&&!offen?`<div class="btns"><button class="btn" data-tu="belegAuftrag" data-id="${esc(a.id)}">Rechnung nachreichen</button></div>`:''}

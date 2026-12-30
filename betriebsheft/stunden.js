@@ -240,6 +240,7 @@ function renderReport(c){
  $('repText').textContent=reportText(cur,c);
  const d=S.days[cur];
  $('sendState').textContent=d?.sent?'Gesendet am '+new Date(d.sent).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})+' · Änderungen gehen automatisch an den Chef.':'';
+ $('tagBericht').hidden=!c.rows.length&&!d?.status;$('tagSenden').hidden=!!d?.sent||isLocked(cur);$('tagStand').textContent=d?.sent?'✓ Tagesbericht gesendet. Änderungen gehen automatisch an den Chef.':isLocked(cur)?'Für diesen Tag wurde kein Tagesbericht gesendet.':'Die Stunden zählen schon beim Auftrag. Der Bericht geht erst mit dem Knopf an den Chef.';
  const boss=S.settings.boss;
  $('mailLine').innerHTML=boss?`Per Mail: <a href="mailto:${esc(boss)}?subject=${encodeURIComponent('Stunden '+(S.settings.name||'')+' '+cur)}&body=${encodeURIComponent(reportText(cur,c))}">${esc(boss)}</a> (falls der Link nicht aufgeht: Text kopieren und einfügen)`:'Tipp: Trag unter Optionen die Mail vom Chef ein, dann gibt es hier einen Mail-Link.';
 }
@@ -337,13 +338,16 @@ function updMode(){
  $('rangeBox').hidden=mode!=='range';
  const r=running();
  $('nowSmall').textContent=edit&&edit===r?`Läuft seit ${edit.start} – weiter laufen lassen`:r&&r!==edit?`Startet um ${hm(new Date())} – „${r.kunde||'laufender Auftrag'}“ wird dabei beendet`:`Startet um ${hm(new Date())} und läuft, bis du stoppst`;
- $('nowNote').textContent=mode==='range'?'„Bis“ leer lassen = läuft noch. Nur Stunden eingetragen = zählt genau so.':'';
+ $('nowNote').textContent=mode==='range'?'Entweder „Von“ und „Bis“ eintragen oder nur die Stunden.':'';
  if(wizard&&step===3)$('wNext').textContent=mode==='now'?'Starten':'Speichern';
 }
 $('segArt').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;art=b.dataset.a;setSeg($('segArt'),'a',art);if(wizard){step=2;showStep()}};
 $('segMode').onclick=ev=>{const b=ev.target.closest('button');if(!b||b.disabled)return;mode=b.dataset.m;setSeg($('segMode'),'m',mode);
  if(mode==='range'&&!$('eStart').value&&!$('eHours').value){const es=entriesOf(cur).filter(x=>x.end&&x!==edit);if(es.length)$('eStart').value=es[es.length-1].end}
  updMode();if(wizard&&mode==='now'){step=3;showStep()}};
+// Von/Bis und „nur Stunden“ schließen sich aus: Wer das eine einträgt, leert das andere
+$('eHours').addEventListener('input',()=>{if($('eHours').value.trim())$('eStart').value=$('eEnd').value=''});
+for(const x of['eStart','eEnd'])$(x).addEventListener('input',()=>{if($(x).value)$('eHours').value=''});
 $('eCancel').onclick=()=>{$('sheet').hidden=true;stopCam()};
 $('sheet').onclick=ev=>{if(ev.target===$('sheet'))$('sheet').hidden=true};
 $('eDel').onclick=()=>{if(!edit)return;const keep={...edit};edit.del=true;putEntry(edit);$('sheet').hidden=true;render();
@@ -352,7 +356,11 @@ $('eSave').onclick=()=>{if(validTime())save()};
 function validTime(){
  if(mode!=='range')return true;
  const h=$('eHours').value.trim();
- if(!$('eStart').value&&!h){msgSheet('Bitte Von-Zeit oder Stunden eintragen.');return false}
+ if(h&&!(parseFloat(h.replace(',','.'))>0)){msgSheet('Bitte die Stunden als Zahl eintragen, z. B. 2,5.');return false}
+ if(h&&!$('eEnd').value)return true;
+ if(!$('eStart').value){msgSheet('Bitte „Von“ und „Bis“ oder nur die Stunden eintragen.');return false}
+ const lief=edit&&edit.start&&!edit.end&&edit.hours==null; // bei laufender Zeit darf nur der Beginn korrigiert werden
+ if(!$('eEnd').value&&!lief){msgSheet('Bitte auch „Bis“ eintragen. Arbeitest du noch daran, wähle „Ab jetzt“.');return false}
  if($('eStart').value&&$('eEnd').value&&toMin($('eEnd').value)<toMin($('eStart').value)&&!confirmOnce('end'))return false;
  return true;
 }
@@ -369,6 +377,7 @@ function save(){
  }else{
   const h=$('eHours').value.trim().replace(',','.');
   e.start=$('eStart').value||null;e.end=$('eEnd').value||null;
+  if(h&&!e.end)e.start=null; // nur Stunden eingetragen: eine vorgeschlagene Von-Zeit zählt dann nicht
   e.hours=!e.start&&h?Math.max(0,parseFloat(h)||0):null;
  }
  putEntry(e);
@@ -452,7 +461,7 @@ if(navigator.share)$('bShare').hidden=false;
 $('bShare').onclick=()=>navigator.share({title:'Stundenbericht',text:reportText(cur,dayCalc(cur))}).catch(()=>{});
 $('bCsv').onclick=()=>copy(csvText(cur,dayCalc(cur)),'CSV');
 $('bWeekCopy').onclick=()=>copy(weekDays().map(d=>reportText(d,dayCalc(d))).join('\n\n———\n\n'),'Woche');
-$('bSend').onclick=()=>sendDay(cur,false);
+$('bSend').onclick=$('tagSenden').onclick=()=>sendDay(cur,false);
 const pausenStr=c=>!c.rows.length?'':c.d.pauses.filter(p=>p.on).map(p=>`${p.label} ${p.min} Min.`).join(', ');
 const statusStr=date=>{const d=S.days[date];return d?.status?STATUS[d.status]+(d.status==='urlaub_std'?' '+fmtD(num(d.statusH))+' Std.':''):''};
 function diffReport(prev,nw){
@@ -504,7 +513,7 @@ async function sendDay(date,auto){
   putDay({...dayObj(date),sent:Date.now(),sentChanged:false},true);render();
   if(!auto)toast(changes.length?'Änderungen an Chef gesendet':'An Chef gesendet');
   else if(changes.length)toast('Chef wurde über die Änderung informiert');
- }catch(e){console.warn(e);markOpen(date);if(!auto){$('sendState').textContent='Senden hat nicht geklappt ('+(e.message||'Fehler')+'). Es wird später automatisch nochmal versucht.'}}
+ }catch(e){console.warn(e);markOpen(date);if(!auto){toast('Senden hat nicht geklappt – wird später nochmal versucht');$('sendState').textContent='Senden hat nicht geklappt ('+(e.message||'Fehler')+'). Es wird später automatisch nochmal versucht.'}}
  sending=false;if(!auto)$('bSend').disabled=false;
 }
 const resendT={};

@@ -78,7 +78,7 @@ function demoServer(){
  }
  const stunden=kid=>()=>{const nr=ziff(T.kunden.find(k=>k.id===kid)?.nr),passtK=r=>r.aid?T.auftraege.some(a=>a.id===r.aid&&a.kunde_id===kid):ziff(r.kdnr)===nr,nm=id=>T.profiles.find(p=>p.id===id)?.name;
   return[...T.reports.flatMap(b=>(b.data.rows||[]).filter(passtK).map(r=>({user_id:b.user_id,name:nm(b.user_id),date:b.date,gesendet:true,r}))),
-   ...T.entries.filter(x=>!x.data.del&&passtK(x.data)&&!T.reports.some(b=>b.user_id===x.user_id&&b.date===x.date)).map(x=>({user_id:x.user_id,name:nm(x.user_id),date:x.date,gesendet:false,r:x.data}))]};
+   ...T.entries.filter(x=>!x.data.del&&passtK(x.data)&&!T.reports.some(b=>b.user_id===x.user_id&&b.date===x.date)).map(x=>({user_id:x.user_id,name:nm(x.user_id),date:x.date,gesendet:false,r:{...x.data,live:true,pausen:T.days?.find(d=>d.user_id===x.user_id&&d.date===x.date)?.data.pauses}}))]};
  function musterBild(pfad){ // gemalte Beispielrechnung
   if(T.unterlagen.some(u=>u.dateien.some(d=>d.pfad===pfad)))return new Promise(ok=>demoSkizze(900).toBlob(ok,'image/jpeg',.85));
   const b=T.belege.find(x=>x.dateien.some(d=>d.pfad===pfad)),c=document.createElement('canvas');c.width=600;c.height=780;const x=c.getContext('2d');
