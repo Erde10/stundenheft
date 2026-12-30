@@ -16,6 +16,8 @@ const WDL=['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Sams
 
 /* ---------- Speicher (Supabase + Offline-Warteschlange) ---------- */
 const CFG=window.BETRIEBSHEFT_CONFIG||{};
+/* Bei jeder Änderung hochzählen, zusammen mit CACHE in sw.js */
+const APP_VERSION=12,APP_STAND='30.12.2026';
 const DEF_SETTINGS={name:'',boss:'',bf:'09:00',bfMin:15,mi:'12:00',miMin:30,sollMoDo:8.25,sollFr:7,urlaub:30,urlaubRest:0,kontoStart:'',kontoUe:0,presets:['Zuschnitt','CNC-Arbeit','Kanten anfahren','Zusammenbau','Montage beim Kunden','Verladen','Nacharbeit']};
 let S={entries:{},days:{},settings:{...DEF_SETTINGS}};
 let sb=null,me=null,myRole='mitarbeiter',myAktiv=false,myEmail='',OB={};
@@ -188,7 +190,7 @@ function render(){
   $('running').innerHTML=`<div class="run"><div class="t">Läuft seit ${esc(r.start)} Uhr · ${esc(r.art)}${r.date!==today()?' · vom '+esc(r.date):''}</div>
   <div class="n">${esc(r.kunde||'Ohne Namen')}</div><div class="t">Auftr.-Nr. ${esc(r.kdnr||'–')} · Pos. ${esc(r.pos||'–')}</div>
   ${taskStr(r)?`<div class="t">${esc(taskStr(r))}</div>`:''}
-  <div class="clock">${fmtHM(dur)} h</div><div class="t">zählt minutengenau, Pausen werden abgezogen</div>
+  <div class="clock">${fmtHM(dur)} h</div><div class="t">zählt minutengenau, Pausen werden abgezogen</div>${uhrMin()>=UHR_MAX?'<div class="t"><b>Läuft ungewöhnlich lange – vergessen zu stoppen?</b> Dann „Bearbeiten“ → „Eigene Zeit“.</div>':''}
   <div class="row"><button id="rStop">Jetzt beenden</button><button class="ghost" id="rEdit">Bearbeiten</button></div></div>`;
   $('rStop').onclick=()=>{r.end=r.date===today()?hm(new Date()):'17:00';putEntry(r);toast('Auftrag beendet um '+r.end);render()};
   $('rEdit').onclick=()=>openSheet(r);
@@ -198,7 +200,7 @@ function render(){
   const live=e.start&&!e.end&&e.hours==null;
   const time=e.start?`${esc(e.start)} – ${live?'läuft':esc(e.end||'')}`:'nur Stunden';
   return `<button class="card" data-id="${esc(e.id)}"><div><div class="k">${esc(e.kunde||'Ohne Namen')}</div>
-   <div class="m"><span class="tag ${esc(e.art)}">${esc(e.art)}</span>${live?'<span class="tag live">läuft</span>':''}Auftr. ${esc(e.kdnr||'–')} · Pos. ${esc(e.pos||'–')}</div>
+   <div class="m"><span class="tag ${esc(e.art)}">${esc(e.art)}</span>${live?'<span class="tag live">läuft</span>':''}${!lk&&ohneAuftrag(e)?'<span class="tag fehlt">zählt bei keinem Auftrag</span>':''}Auftr. ${esc(e.kdnr||'–')} · Pos. ${esc(e.pos||'–')}</div>
    ${taskStr(e)?`<div class="tasks">${esc(taskStr(e))}</div>`:''}</div>
    <div><div class="h">${fmtH(min)}</div><div class="tm">${time}</div></div></button>`}).join('')
   :`<div class="empty">Noch nichts gebucht. Scanne die erste Auftragskarte oder trage von Hand ein.</div>`;
@@ -212,6 +214,7 @@ function render(){
   </div>`).join('')+`<button class="linkbtn" id="addPause">+ Eigene Pause</button>`;
  $('pauses').querySelectorAll('input,button').forEach(x=>x.disabled=lk);
  renderReport(c);renderWeek();renderKonto();renderChef();
+ if(route.v==='start')renderStart();
 }
 function renderWk(){
  const w=weekStats(),u=urlaubStats(),k=kontoStats();
@@ -302,8 +305,9 @@ function openSheet(e,withScan){
  edit=e||null;wizard=!e;step=0;
  $('sheet').classList.toggle('all',!wizard);
  $('shTitle').textContent=e?'Eintrag bearbeiten':withScan?'Auftrag scannen':'Stunden buchen';
- $('scanbox').hidden=!!e;$('wahlbox').hidden=!!e||!!withScan;if(!e)auftragWahl($('wahlListe'),$('wahlSuche'),waehleFuerBuchung);
+ $('scanbox').hidden=!!e;$('wahlbox').hidden=!!withScan||!!e&&!ohneAuftrag(e);if(!withScan)auftragWahl($('wahlListe'),$('wahlSuche'),waehleFuerBuchung);
  $('qrMsg').className='msg';$('qrMsg').textContent=withScan?'Fotografiere den QR-Code auf der Auftragskarte – nah ran, gerade halten.':'Oder den QR-Code der Auftragskarte scannen.';
+ $('wahlMsg').hidden=true;confirmKey=null;
  $('eKunde').value=e?.kunde||'';$('eKdnr').value=e?.kdnr||'';$('ePos').value=e?.pos||'';$('eNote').value=e?.note||'';
  tasks=[...(e?.tasks||[])];renderChips();
  art=e?.art||lastArt();setSeg($('segArt'),'a',art);
@@ -329,6 +333,7 @@ function showStep(){
 $('wBack').onclick=()=>{if(!step){$('sheet').hidden=true;return}step--;showStep()};
 $('wNext').onclick=()=>{
  if(step===0&&!$('eKunde').value.trim()&&!$('eKdnr').value.trim()&&!confirmOnce('name'))return;
+ if(step===0&&!auftragOk())return;
  if(step===2&&!validTime())return;
  if(step<3){step++;showStep();return}
  save();
@@ -352,7 +357,13 @@ $('eCancel').onclick=()=>{$('sheet').hidden=true;stopCam()};
 $('sheet').onclick=ev=>{if(ev.target===$('sheet'))$('sheet').hidden=true};
 $('eDel').onclick=()=>{if(!edit)return;const keep={...edit};edit.del=true;putEntry(edit);$('sheet').hidden=true;render();
  toast('Gelöscht',()=>{delete keep.del;putEntry(keep);render()})};
-$('eSave').onclick=()=>{if(validTime())save()};
+$('eSave').onclick=()=>{if(validTime()&&auftragOk())save()};
+/** Warnt einmal, wenn Nummer/Position zu keinem angelegten Auftrag gehören */
+function auftragOk(){
+ const e={kunde:$('eKunde').value.trim(),kdnr:$('eKdnr').value.trim(),pos:$('ePos').value.trim()};
+ if(edit&&edit.kdnr===e.kdnr&&edit.pos===e.pos)return true;
+ const g=(e.kunde||e.kdnr)&&ohneAuftrag(e);return!g||confirmOnce('auftrag '+e.kdnr+'|'+e.pos,g+' Die Stunden zählen dann bei keinem Auftrag. Bitte den Auftrag aus der Liste wählen – oder nochmal tippen, um trotzdem zu buchen.');
+}
 function validTime(){
  if(mode!=='range')return true;
  const h=$('eHours').value.trim();
@@ -384,8 +395,9 @@ function save(){
  $('sheet').hidden=true;render();toast(edit?'Gespeichert':mode==='now'?'Läuft ab '+e.start:'Gebucht');
 }
 let confirmKey=null;
-function confirmOnce(k){if(confirmKey===k){confirmKey=null;return true}confirmKey=k;
+function confirmOnce(k,text){if(confirmKey===k){confirmKey=null;return true}confirmKey=k;
  const t=k==='end'?'„Bis“ liegt vor „Von“ (über Mitternacht?). Nochmal tippen zum Bestätigen.':'Kein Kundenname und keine Nummer. Nochmal „Weiter“, um trotzdem zu buchen.';
+ if(text){$('wahlMsg').hidden=false;$('wahlMsg').textContent=text;$('wahlMsg').scrollIntoView({block:'center'});return false}
  if(k==='name'){$('qrMsg').className='msg err';$('qrMsg').textContent=t}else msgSheet(t);return false}
 function msgSheet(t){$('nowNote').textContent=t;$('nowNote').style.color='var(--akzent2)';setTimeout(()=>$('nowNote').style.color='',2500)}
 

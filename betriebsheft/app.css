@@ -294,3 +294,7 @@ input::-webkit-date-and-time-value{text-align:left;margin:0}
 .wzeile b,.wzeile span{display:block;overflow-wrap:anywhere}.wzeile span{font-size:14px;color:var(--mute)}.wzeile .h{font-weight:800;white-space:nowrap}
 .wer-liste summary{padding:12px 0;border-top:1px solid var(--line);cursor:pointer;font-weight:700;color:var(--akzent2)}
 .tagende{margin-top:14px}.tagende .btn{width:100%;justify-content:center;text-align:center;white-space:normal;min-height:52px}
+.neu.warn{border-color:#c4161c}.neu.warn .actions{grid-template-columns:1fr;margin-top:10px}.neu.warn>.note{margin:4px 0 0}
+.tag.fehlt{background:#c4161c;color:#fff}
+.version{margin-top:26px;padding-top:14px;border-top:1px solid var(--line);color:var(--mute);font-size:15px}.version b{color:var(--ink)}
+#wahlMsg{margin-bottom:14px;border-left:4px solid #c4161c}

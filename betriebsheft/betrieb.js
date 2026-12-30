@@ -106,6 +106,14 @@ function verknuepfe(e,alt){
  e.kdnr=k.nr;if(!e.kunde)e.kunde=k.name;
  if(a){e.aid=a.id;e.pos=a.pos}
 }
+/** Warum eine Buchung bei keinem Auftrag zählt ('' = alles gut) */
+function ohneAuftrag(e){
+ if(!bGeladen||!myAktiv||(e.aid&&auftragVon(e.aid)))return'';
+ const z=ziff(e.kdnr),k=z&&B.kunden.find(k=>ziff(k.nr)===z);
+ if(!k)return e.kdnr?`Die Nummer „${e.kdnr}“ gehört zu keinem angelegten Kunden.`:'Es ist kein angelegter Kunde ausgewählt.';
+ const t={kdnr:e.kdnr,pos:e.pos};verknuepfe(t);
+ return t.aid?'':posNorm(e.pos)?`Bei ${k.name} gibt es keine Position „${e.pos}“.`:`Bei ${k.name} fehlt noch die Position.`;
+}
 function sucheAuftraege(q){
  const w=q.toLowerCase().split(/\s+/).filter(Boolean);
  return B.auftraege.filter(a=>a.status==='offen').map(a=>({a,k:kundeVon(a.kunde_id)})).filter(({a,k})=>{
@@ -120,7 +128,8 @@ function auftragWahl(liste,suche,cb){
 }
 function waehleFuerBuchung(id){
  const a=auftragVon(id),k=kundeVon(a.kunde_id);
- $('eKunde').value=k.name;$('eKdnr').value=k.nr;$('ePos').value=a.pos;step=1;showStep();
+ $('eKunde').value=k.name;$('eKdnr').value=k.nr;$('ePos').value=a.pos;$('wahlMsg').hidden=true;
+ if(wizard){step=1;showStep()}else{$('wahlbox').hidden=true;toast('Auftrag gewählt – noch speichern')}
 }
 
 /* ---------- Navigation (mit Zurück-Taste des Handys) ---------- */
@@ -145,8 +154,21 @@ function zeige(){
  $('kopf').textContent=KOPF[v];
  $('stdKopf').classList.toggle('nurDatum',v==='chef');
  if(v==='chef'){renderChef();loadChef()}else if(v==='heute'||v==='bericht')render();
+ if(v==='setup')zeigeVersion();
  if(v==='start'&&chef()&&!$('navChef').hidden)loadChef(); // zeigt neue Anmeldungen
  zeichne();window.scrollTo(0,0);
+}
+/** Optionen ganz unten: welche Version läuft, und ob es eine neuere gibt */
+async function zeigeVersion(){
+ const el=$('version'),kopf=`<b>App-Version ${APP_VERSION}</b> vom ${APP_STAND}`;el.innerHTML=kopf;if(DEMO)return;
+ try{
+  const r=await fetch('sw.js?'+Date.now(),{cache:'no-store'}),neu=r.ok&&+(/betriebsheft-v(\d+)/.exec(await r.text())||[])[1];if(!neu)return;
+  if(neu<=APP_VERSION){el.innerHTML=kopf+'<br>Du hast die neueste Version.';return}
+  el.innerHTML=kopf+`<br>Version ${neu} ist verfügbar.<div class="btns"><button class="btn pri" id="vNeu">Jetzt aktualisieren</button></div>`;
+  $('vNeu').onclick=async()=>{$('vNeu').disabled=true;$('vNeu').textContent='Lade…';
+   try{await Promise.all(['./','index.html','app.css','stunden.js','betrieb.js','demo.js','start.js','config.js'].map(f=>fetch(f,{cache:'reload'})))}catch(e){toast('Kein Netz – bitte später nochmal');zeigeVersion();return}
+   location.reload()};
+ }catch(e){}
 }
 function zurueck(){
  if(route.n>0){history.back();return}
@@ -194,10 +216,23 @@ async function leuteJa(id){
  const t=team.find(x=>x.id===id);if(t)t.approved=true;toast((t?.name||'Mitarbeiter')+' ist freigegeben');renderTeam();renderStart();
 }
 function leuteAblehnen(id){S.settings.abgelehnt=[...new Set([...(S.settings.abgelehnt||[]),id])];putSettings()}
+/* Vergessene Uhr und nicht gesendete Tagesberichte */
+const UHR_MAX=600; // Minuten, ab denen eine laufende Zeit auffällt
+function uhrMin(){const r=running();return r?Math.round((Date.now()-new Date(`${r.date}T${r.start}`))/60000):0}
+function uhrTeil(){
+ const r=running(),m=uhrMin();if(!r||m<UHR_MAX||isLocked(r.date))return'';
+ return`<div class="neu warn"><b>Deine Uhr läuft seit ${Math.floor(m/60)} Stunden</b><p class="note">${esc(r.kunde||'Auftrag')}, gestartet ${r.date===today()?'heute':'am '+dDe(r.date)} um ${esc(r.start)} Uhr. Vergessen zu stoppen?</p><div class="actions gleich"><button class="btn pri" data-tu="uhrRichtig">Ende eintragen</button></div></div>`;
+}
+function offeneBerichte(){const r=running();
+ return[...new Set(Object.values(S.entries).filter(e=>!e.del&&e.date<today()&&!isLocked(e.date)&&!S.days[e.date]?.sent&&e.date!==r?.date).map(e=>e.date))].sort()}
+function berichtTeil(){
+ const l=offeneBerichte();if(!l.length)return'';
+ return`<div class="neu"><b>${l.length===1?'1 Tagesbericht ist':l.length+' Tagesberichte sind'} noch nicht gesendet</b>${l.map(d=>`<div class="wer"><div>${dLabel(d)} <span class="note">· ${fmtH(dayCalc(d).net)} Std.</span></div><div class="actions gleich"><button class="btn" data-tu="berichtZeigen" data-id="${d}">Ansehen</button><button class="btn pri" data-tu="berichtSenden" data-id="${d}">Senden</button></div></div>`).join('')}</div>`;
+}
 function renderStart(){
  const r=running(),offen=B.auftraege.filter(a=>a.status==='offen'&&kundeVon(a.kunde_id)),fertig=chef()?B.auftraege.filter(a=>a.status==='fertig'&&kundeVon(a.kunde_id)):[];
  const c=dayCalc(today());
- $('v-start').innerHTML=`${hinweis()}${neueLeuteTeil()}
+ $('v-start').innerHTML=`${hinweis()}${uhrTeil()}${neueLeuteTeil()}${berichtTeil()}
  <div class="kacheln">
   <button class="kachel haupt" data-tu="stunden">${I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}<b>${r?'Läuft: '+esc(r.kunde||'Auftrag'):'Stunden buchen'}</b><span>${r?'seit '+esc(r.start)+' Uhr':'heute '+fmtH(c.net)+' Std.'}</span></button>
   <button class="kachel" data-tu="belegWahl">${I('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>')}<b>Rechnung ablegen</b><span>Foto oder PDF</span></button>
@@ -725,6 +760,8 @@ async function setStatus(id,status){
 }
 const mitToast=fn=>async(id,b)=>{b.disabled=true;try{await fn(id)}catch(e){console.warn(e);toast(e.eigen||fehlerText(e))}b.disabled=false};
 const TU={
+ uhrRichtig:()=>{const r=running();if(!r)return;openSheet(r);$('segMode').querySelector('[data-m=range]').click();$('eEnd').focus()},
+ berichtZeigen:d=>{cur=d;show('heute')},berichtSenden:async(d,b)=>{b.disabled=true;await sendDay(d,false);if(route.v==='start')renderStart()},
  leuteJa:mitToast(leuteJa),leuteNein:id=>{leuteAblehnen(id);toast('Nicht freigegeben – geht später noch unter Chef → Team');renderStart()},
  uKamera:id=>uStart('uKam',id),uWahl:id=>uStart('uDatei',id),uZeigen:unterlageZeigen,uArt:(n,b)=>b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b)),
  uAlle:()=>{uAlle=route.id;zeichne()},

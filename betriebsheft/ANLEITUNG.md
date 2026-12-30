@@ -57,6 +57,8 @@ Sobald der Ordner im Branch **main** liegt, läuft die App unter der Stundenheft
   keine automatische Sicherung. Für den echten Betrieb besser den bezahlten Tarif nehmen.
 - Kunden- und Zeitdaten sind personenbezogen (DSGVO): mit Supabase einen Auftragsverarbeitungsvertrag abschließen.
 
+- Welche **App-Version** läuft, steht unter **Optionen** ganz unten. Gibt es eine neuere, erscheint dort „Jetzt aktualisieren“.
+
 ## Später auf einen eigenen Server umziehen
 - **Einfachster Weg:** dasselbe Supabase-Projekt auf den bezahlten Tarif umstellen. Dann muss nichts umziehen.
 - **Anderes Supabase-Projekt oder eigener Server mit Supabase:** Datenbank (mit Konten) und die Dateien aus
