@@ -399,8 +399,8 @@ function renderAbschluss(){
  ${offen?`<div class="neu nodruck"><b>Dieser Auftrag ist noch offen</b><p class="note">Hier siehst du erst mal nur die Kosten. Beendet ist er, wenn du auf den Knopf tippst.</p><button class="gross-btn" data-tu="beenden" data-id="${esc(a.id)}" ${kd.fehler?'disabled':''}>Jetzt beenden – auf „fertig“ setzen</button></div>`:''}
  ${x.fehlt.length?`<div class="msg err nodruck"><b>Bitte prüfen</b><ul>${x.fehlt.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></div>`:''}
  <div class="blatt"><div class="blattkopf"><div><div class="gross">${esc(k.name)}</div>${[k.strasse,`${k.plz} ${k.ort}`.trim(),k.telefon,k.email].filter(Boolean).map(esc).join('<br>')}</div>
-  <div class="re">Kundennr. <b>${esc(k.nr)}</b><br>Position <b>${esc(a.pos)}</b><br>${offen?'Zwischenstand':'Beendet '+dDe(a.fertig_am)}</div></div>
-  <p><b>${esc(auftragName(a))}</b>${a.beschreibung?'<br>'+esc(a.beschreibung).replace(/\n/g,'<br>'):''}${x.von?`<br>Ausgeführt ${x.von===x.bis?'am '+dDe(x.von):dDe(x.von)+' – '+dDe(x.bis)}`:''}</p>
+  <div class="re">Kundennr. <b>${esc(k.nr)}</b><br>Position <b>${esc(a.pos)}</b><br>${offen?'<b>Noch offen</b>':'Beendet '+dDe(a.fertig_am)}</div></div>
+  <p><b>${esc(auftragName(a))}</b>${a.beschreibung?'<br>'+esc(a.beschreibung).replace(/\n/g,'<br>'):''}${x.von?`<br>${offen?'Bisher gearbeitet':'Ausgeführt'} ${x.von===x.bis?'am '+dDe(x.von):dDe(x.von)+' – '+dDe(x.bis)}`:''}</p>
   <h3>Arbeitszeit</h3><table><thead><tr><th>Art</th><th class="n">Stunden</th><th class="n">€/Std.</th><th class="n">Betrag</th></tr></thead><tbody>
    ${zeile('Werkstatt',x.werk,x.satz.werk,x.eWerk)}${zeile('Montage',x.mon,x.satz.mon,x.eMon)}</tbody>
    <tfoot><tr><td class="fest">Zusammen</td><td class="n">${fmtH(x.werk+x.mon)}</td><td></td><td class="n">${x.vollst?eur(x.arbeit):'–'}</td></tr></tfoot></table>

@@ -248,8 +248,8 @@ nav.bottom button[aria-current=true]{color:var(--akzent2)}
 .blatt .n{text-align:right;white-space:nowrap;padding-right:0;padding-left:8px}
 .blatt .fest{white-space:nowrap}
 .blatt .m{font-size:13px;color:var(--mute)}.blatt tfoot td{font-weight:800;border-bottom:0}
-.summe{display:flex;justify-content:space-between;align-items:baseline;gap:12px;background:var(--ink);color:var(--bg);border-radius:12px;padding:12px 14px;margin-top:16px;font-weight:700}
-.summe b{font-size:24px;font-weight:800;white-space:nowrap}
+.summe{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:12px;background:var(--ink);color:var(--bg);border-radius:12px;padding:12px 14px;margin-top:16px;font-weight:700}
+.summe span{flex:1 1 130px;min-width:0}.summe b{flex:none;margin-left:auto;font-size:24px;font-weight:800;white-space:nowrap}
 .frei{grid-column:1/-1;display:flex;align-items:center;gap:8px;min-height:40px;font-size:15px}.frei input{width:22px;height:22px;accent-color:var(--akzent)}
 @media print{
  .demo{display:none!important}
