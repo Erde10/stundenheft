@@ -17,7 +17,7 @@ const WDL=['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Sams
 /* ---------- Speicher (Supabase + Offline-Warteschlange) ---------- */
 const CFG=window.BETRIEBSHEFT_CONFIG||{};
 /* Bei jeder Änderung hochzählen, zusammen mit CACHE in sw.js */
-const APP_VERSION=12,APP_STAND='30.12.2026';
+const APP_VERSION=13,APP_STAND='30.12.2026';
 const DEF_SETTINGS={name:'',boss:'',bf:'09:00',bfMin:15,mi:'12:00',miMin:30,sollMoDo:8.25,sollFr:7,urlaub:30,urlaubRest:0,kontoStart:'',kontoUe:0,presets:['Zuschnitt','CNC-Arbeit','Kanten anfahren','Zusammenbau','Montage beim Kunden','Verladen','Nacharbeit']};
 let S={entries:{},days:{},settings:{...DEF_SETTINGS}};
 let sb=null,me=null,myRole='mitarbeiter',myAktiv=false,myEmail='',OB={};

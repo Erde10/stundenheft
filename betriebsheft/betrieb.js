@@ -38,15 +38,16 @@ function betriebLokal(){ // sofort nach dem Anmelden, auch ohne Netz
 }
 async function betriebStart(){
  $('saetze').hidden=!chef();
- await qLaden();await betriebLaden();belegeSenden();
+ await qLaden();await betriebLaden();belegeSenden();liveStart();
 }
 function betriebEnde(){
+ liveEnde();
  // Kundendaten nicht auf dem Gerät liegen lassen
  for(const k of Object.keys(localStorage))if(k.startsWith('betriebsheft.'))localStorage.removeItem(k);
  B=LEER();KD={};Q=[];bGeladen=false;$('bogen').hidden=true;$('saetze').hidden=true;
 }
-async function betriebLaden(){
- if(!sb||!me)return;const wer=me;
+async function betriebLaden(still){
+ if(!sb||!me)return;const wer=me,vorher=still===true&&JSON.stringify(B);
  try{
   const[k,a,ar,li,pr,b]=await Promise.all([
    fetchAll(()=>sb.from('kunden').select('*').order('nr',{ascending:false})),
@@ -60,8 +61,8 @@ async function betriebLaden(){
   B={kunden:k,auftraege:a,betrieb:b.data||{},artikel:ar.map(x=>({...x,preis:px.get(x.id)??null})),lieferanten:li};bFehler='';bGeladen=true;bSpeichern();
   $('bWerk').value=geldEin(B.betrieb.satz_werkstatt);$('bMon').value=geldEin(B.betrieb.satz_montage);
  }catch(e){console.warn(e);bFehler=/PGRST20|42P01/.test(e.code||'')?'sql':navigator.onLine?'netz':''}
- zeichne();
- if(KD[route.id]||route.v==='kunde'||route.v==='auftrag'||route.v==='abschluss')ladeKunde(kundeDerSeite());
+ if(JSON.stringify(B)!==vorher||bFehler)zeichne();
+ if(KD[route.id]||route.v==='kunde'||route.v==='auftrag'||route.v==='abschluss')await ladeKunde(kundeDerSeite(),still===true);
 }
 const kundeDerSeite=()=>route.v==='kunde'?route.id:auftragVon(route.id)?.kunde_id;
 async function ladeKunde(kid,still){
@@ -83,8 +84,37 @@ async function ladeKunde(kid,still){
  }catch(e){console.warn(e);KD[kid]={belege:[],unterlagen:[],material:[],stunden:[],abschluss:{},...KD[kid],fehler:true}}
  if(kundeDerSeite()===kid&&JSON.stringify(KD[kid])!==vorher)zeichne();
 }
-// Offene Kunden-/Auftragsseite beim Chef aktuell halten, damit Buchungen der anderen von selbst erscheinen
-setInterval(()=>{if(me&&chef()&&navigator.onLine&&document.visibilityState==='visible'&&$('bogen').hidden&&$('sheet').hidden&&!/SELECT|INPUT/.test(document.activeElement?.tagName))ladeKunde(kundeDerSeite(),true)},20000);
+/* ---------- Live: Änderungen der anderen von selbst nachladen ----------
+   Der Server meldet nur, WELCHER Bereich sich geändert hat (Tabelle aenderungen), geladen wird mit den eigenen Rechten.
+   Ohne Live-Verbindung wird alle 20 Sekunden nachgesehen, sonst zur Sicherheit jede Minute. */
+let live=false,liveKanal=null,liveOffen=new Set(),liveT=null,liveTakt=0;
+const STAMM=['kunden','auftraege','artikel','artikel_preise','lieferanten','betrieb'];
+const beschaeftigt=()=>!$('bogen').hidden||!$('sheet').hidden||/^(SELECT|INPUT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
+function geaendert(bereich){liveOffen.add(bereich);clearTimeout(liveT);liveT=setTimeout(nachladen,500)}
+async function nachladen(){
+ if(!me||!liveOffen.size)return;
+ if(document.visibilityState!=='visible'){liveOffen.clear();return} // beim Zurückkommen wird ohnehin alles geladen
+ if(beschaeftigt()){clearTimeout(liveT);liveT=setTimeout(nachladen,2000);return} // niemandem beim Eintippen dazwischenfunken
+ const was=liveOffen;liveOffen=new Set();
+ if(was.has('profiles'))await rechtePruefen();
+ if(!me)return;
+ if(STAMM.some(x=>was.has(x)))await betriebLaden(true);
+ else if([...was].some(x=>x!=='profiles'))await ladeKunde(kundeDerSeite(),true);
+}
+/** Freigabe oder Rolle geändert: App mit den neuen Rechten starten */
+async function rechtePruefen(){
+ try{const r=await sb.from('profiles').select('role,approved').eq('id',me).single();if(r.error)return;
+  if(r.data.role!==myRole||(r.data.role==='chef'||!!r.data.approved)!==myAktiv){await flush();location.reload();return}
+  if(chef())await loadChef();
+ }catch(e){}
+}
+function liveStart(){
+ if(liveKanal||DEMO)return;
+ liveKanal=sb.channel('aenderungen').on('postgres_changes',{event:'*',schema:'public',table:'aenderungen'},ev=>{if(ev.new?.bereich)geaendert(ev.new.bereich)})
+  .subscribe(st=>{const war=live;live=st==='SUBSCRIBED';if(live&&!war)geaendert('auftraege')});
+}
+function liveEnde(){if(liveKanal)sb.removeChannel(liveKanal);liveKanal=null;live=false;liveOffen.clear();clearTimeout(liveT)}
+setInterval(()=>{if(me&&bGeladen&&!DEMO&&navigator.onLine&&document.visibilityState==='visible'&&(!live||++liveTakt%3===0)){liveOffen.add('auftraege');if(!live&&!myAktiv)liveOffen.add('profiles');nachladen()}},20000);
 function fehlerText(e){
  const m=e?.message||'';
  return !navigator.onLine||/fetch|network|load failed/i.test(m)?'Kein Netz – bitte später nochmal versuchen'
@@ -357,7 +387,7 @@ function renderAuftrag(){
  <h2>${chef()?'Material':'Mein Material'}</h2><div class="list">${materialVon(a).map(matKarte).join('')||(KD[k.id]?'<div class="empty">Noch kein Material eingetragen.</div>':'<p class="note">Lade…</p>')}</div>
  <h2>${chef()?'Rechnungen':'Meine Rechnungen'}</h2><div class="list">${belegListe(belegeVon(k.id,a.id),k.id)}</div>
  ${chef()&&!offen?`<div class="btns"><button class="btn" data-tu="belegAuftrag" data-id="${esc(a.id)}">Rechnung nachreichen</button></div>`:''}
- ${chef()?`<button class="gross-btn" data-go="abschluss|${esc(a.id)}">${offen?'Auftrag beenden – Kosten ansehen':'Abschluss ansehen'}</button>`:''}`;
+ ${chef()?`<button class="gross-btn" data-go="abschluss|${esc(a.id)}">${offen?'Kosten ansehen und beenden …':'Abschluss ansehen'}</button>`:''}`;
 }
 function renderAbschluss(){
  const a=auftragVon(route.id),k=a&&kundeVon(a.kunde_id),el=$('v-abschluss');
@@ -366,6 +396,7 @@ function renderAbschluss(){
  const x=auswertung(a),offen=a.status==='offen';
  const zeile=(t,min,s,e)=>`<tr><td class="fest">${t}</td><td class="n">${fmtH(min)}</td><td class="n">${s==null?'–':eur(+s)}</td><td class="n">${e==null?'–':eur(e)}</td></tr>`;
  el.innerHTML=`${ladeFehler(k.id)}
+ ${offen?`<div class="neu nodruck"><b>Dieser Auftrag ist noch offen</b><p class="note">Hier siehst du erst mal nur die Kosten. Beendet ist er, wenn du auf den Knopf tippst.</p><button class="gross-btn" data-tu="beenden" data-id="${esc(a.id)}" ${kd.fehler?'disabled':''}>Jetzt beenden – auf „fertig“ setzen</button></div>`:''}
  ${x.fehlt.length?`<div class="msg err nodruck"><b>Bitte prüfen</b><ul>${x.fehlt.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></div>`:''}
  <div class="blatt"><div class="blattkopf"><div><div class="gross">${esc(k.name)}</div>${[k.strasse,`${k.plz} ${k.ort}`.trim(),k.telefon,k.email].filter(Boolean).map(esc).join('<br>')}</div>
   <div class="re">Kundennr. <b>${esc(k.nr)}</b><br>Position <b>${esc(a.pos)}</b><br>${offen?'Zwischenstand':'Beendet '+dDe(a.fertig_am)}</div></div>

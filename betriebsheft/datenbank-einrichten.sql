@@ -685,3 +685,38 @@ drop policy if exists belege_datei_select on storage.objects;
 create policy belege_datei_select on storage.objects for select to authenticated
   using (bucket_id = 'belege' and (public.is_chef()
          or (public.is_aktiv() and (split_part(name, '/', 1) = auth.uid()::text or public.unterlage_datei(name)))));
+
+-- ################  Teil 5: Live-Aktualisierung  ################
+-- Merkt sich nur, welcher Bereich sich zuletzt geändert hat (keine Inhalte). Die App lädt dann mit den eigenen Rechten neu.
+
+create table if not exists public.aenderungen (
+  bereich  text primary key,
+  zeit     timestamptz not null default now()
+);
+alter table public.aenderungen enable row level security;
+drop policy if exists aenderungen_select on public.aenderungen;
+create policy aenderungen_select on public.aenderungen for select to authenticated using (true);
+revoke all on public.aenderungen from anon, authenticated;
+grant select on public.aenderungen to authenticated;
+
+create or replace function public.aenderung_melden()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.aenderungen as a (bereich, zeit) values (tg_table_name, clock_timestamp())
+    on conflict (bereich) do update set zeit = excluded.zeit;
+  return null;
+end $$;
+revoke all on function public.aenderung_melden() from public, anon, authenticated;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['kunden','auftraege','abschluesse','belege','unterlagen','material','material_preise','artikel','artikel_preise','lieferanten','betrieb','entries','days','reports','profiles'] loop
+    execute format('drop trigger if exists zz_melden on public.%I', t);
+    execute format('create trigger zz_melden after insert or update or delete on public.%I for each statement execute function public.aenderung_melden()', t);
+  end loop;
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'aenderungen') then
+    alter publication supabase_realtime add table public.aenderungen;
+  end if;
+end $$;

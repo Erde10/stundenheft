@@ -42,7 +42,8 @@ Sobald der Ordner im Branch **main** liegt, läuft die App unter der Stundenheft
 - **Stunden** zählen sofort beim Auftrag; wer wann wie lange gearbeitet hat, sehen dort nur Chefs.
   Den **Tagesbericht** schickt jeder am Ende des Tages unter **Stunden → Tag** an den Chef.
   Fehlende Tage zeigt der Abschluss an. Eigene Stunden des Chefs zählen sofort.
-- **Auftrag beenden** zeigt Werkstatt- und Montagestunden, Material und Summe – zum Drucken oder Kopieren.
+- **Alles live:** Was einer ändert, erscheint bei den anderen nach wenigen Sekunden von selbst, solange die App offen ist und Netz hat.
+- **Kosten ansehen und beenden** zeigt Werkstatt- und Montagestunden, Material und Summe – zum Drucken oder Kopieren.
 
 | | Mitarbeiter | Chef |
 |---|---|---|
